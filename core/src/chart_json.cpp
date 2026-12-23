@@ -36,9 +36,6 @@ Result<std::string, ChartError> readString(const Json& value, const std::string&
 }
 
 Result<std::int64_t, ChartError> readInt64(const Json& value, const std::string& path) {
-  if (value.is_number_integer()) {
-    return Result<std::int64_t, ChartError>::ok(value.get<std::int64_t>());
-  }
   if (value.is_number_unsigned()) {
     const std::uint64_t unsignedValue = value.get<std::uint64_t>();
     if (unsignedValue > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
@@ -46,6 +43,9 @@ Result<std::int64_t, ChartError> readInt64(const Json& value, const std::string&
           ChartError{ChartErrorCode::InvalidValue, path + " is out of range"});
     }
     return Result<std::int64_t, ChartError>::ok(static_cast<std::int64_t>(unsignedValue));
+  }
+  if (value.is_number_integer()) {
+    return Result<std::int64_t, ChartError>::ok(value.get<std::int64_t>());
   }
   return Result<std::int64_t, ChartError>::err(
       ChartError{ChartErrorCode::WrongType, path + " must be an integer"});
@@ -284,16 +284,16 @@ Result<Chart, ChartError> parseChartImpl(std::string_view jsonText) {
     return Result<Chart, ChartError>::err(*versionField.error());
   }
   const Json& version = **versionField.value();
-  if (version.is_number_integer()) {
-    const std::int64_t versionValue = version.get<std::int64_t>();
-    if (versionValue != 1) {
+  if (version.is_number_unsigned()) {
+    const std::uint64_t versionValue = version.get<std::uint64_t>();
+    if (versionValue != 1U) {
       return Result<Chart, ChartError>::err(ChartError{
           ChartErrorCode::UnsupportedVersion,
           "version must be 1, got " + std::to_string(versionValue)});
     }
-  } else if (version.is_number_unsigned()) {
-    const std::uint64_t versionValue = version.get<std::uint64_t>();
-    if (versionValue != 1U) {
+  } else if (version.is_number_integer()) {
+    const std::int64_t versionValue = version.get<std::int64_t>();
+    if (versionValue != 1) {
       return Result<Chart, ChartError>::err(ChartError{
           ChartErrorCode::UnsupportedVersion,
           "version must be 1, got " + std::to_string(versionValue)});

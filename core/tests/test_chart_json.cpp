@@ -156,6 +156,22 @@ TEST_CASE("parseChart missing and wrongly typed top-level fields") {
               ddr::ChartErrorCode::WrongType, "notes");
 }
 
+TEST_CASE("parseChart rejects out-of-range integer fields") {
+  expectError(replaceOnce(kValidJson, "\"offsetMs\":120", "\"offsetMs\":9223372036854775808"),
+              ddr::ChartErrorCode::InvalidValue, "offsetMs");
+  expectError(replaceOnce(kValidJson, "\"offsetMs\":120", "\"offsetMs\":18446744073709551615"),
+              ddr::ChartErrorCode::InvalidValue, "offsetMs");
+  expectError(replaceOnce(kValidJson, "\"version\":1", "\"version\":18446744073709551615"),
+              ddr::ChartErrorCode::UnsupportedVersion, "version");
+  expectError(replaceOnce(kValidJson, "\"bpms\":[{\"beat\":0,\"bpm\":128.0}]",
+                          "\"bpms\":[{\"beat\":0,\"bpm\":128.0},{\"beat\":0,\"bpm\":140.0}]"),
+              ddr::ChartErrorCode::InvalidValue, "bpms[1].beat");
+  expectError(replaceOnce(kValidJson, "\"bpms\":[{\"beat\":0,\"bpm\":128.0}]",
+                          "\"bpms\":[{\"beat\":0,\"bpm\":128.0},{\"beat\":64,\"bpm\":140.0},"
+                          "{\"beat\":32,\"bpm\":120.0}]"),
+              ddr::ChartErrorCode::InvalidValue, "bpms[2].beat");
+}
+
 TEST_CASE("parseChart rejects invalid difficulty, meter and bpms values") {
   expectError(replaceOnce(kValidJson, "\"medium\"", "\"extreme\""),
               ddr::ChartErrorCode::InvalidValue, "difficulty");
