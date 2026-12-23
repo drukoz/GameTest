@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "ddr/analysis.hpp"
@@ -230,6 +231,22 @@ TEST_CASE("autochart is deterministic for the same seed") {
       ddr::generateChart(onsets, makeTempo(), makeOptions(ddr::Difficulty::Expert, 43U));
   CHECK(first == second);
   CHECK_FALSE(first == differentSeed);
+}
+
+TEST_CASE("autochart golden chart for expert seed 7") {
+  const ddr::Chart chart = ddr::generateChart(onsetsFromBeats(everyBeat(0.5, 7.5)), makeTempo(),
+                                              makeOptions(ddr::Difficulty::Expert, 7U));
+  const std::vector<std::pair<double, ddr::Lane>> expected{
+      {0.0, ddr::Lane::Down}, {0.0, ddr::Lane::Right}, {0.5, ddr::Lane::Down}, {0.5, ddr::Lane::Right},
+      {1.0, ddr::Lane::Right}, {1.5, ddr::Lane::Right}, {2.0, ddr::Lane::Right}, {2.5, ddr::Lane::Right},
+      {3.0, ddr::Lane::Left}, {3.5, ddr::Lane::Down}, {4.0, ddr::Lane::Down}, {4.0, ddr::Lane::Up},
+      {4.5, ddr::Lane::Left}, {4.5, ddr::Lane::Down}, {5.0, ddr::Lane::Up}, {5.5, ddr::Lane::Up},
+      {6.0, ddr::Lane::Up}, {6.5, ddr::Lane::Left}, {7.0, ddr::Lane::Right}, {7.5, ddr::Lane::Up}};
+  REQUIRE(chart.notes.size() == expected.size());
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    CHECK(chart.notes[i].beat == doctest::Approx(expected[i].first));
+    CHECK(chart.notes[i].lane == expected[i].second);
+  }
 }
 
 TEST_CASE("autochart hard and expert produce jumps within their caps") {

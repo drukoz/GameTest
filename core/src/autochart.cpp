@@ -56,6 +56,22 @@ std::size_t windowIndex(double beat) {
   return static_cast<std::size_t>(std::floor(beat / 4.0));
 }
 
+constexpr std::array<Lane, kLaneCount> kLanes{Lane::Left, Lane::Down, Lane::Up, Lane::Right};
+
+std::size_t pickIndex(std::mt19937& rng, std::size_t n) {
+  if (n == 0U) {
+    return 0U;
+  }
+  const std::uint64_t range = static_cast<std::uint64_t>(std::mt19937::max()) + 1U;
+  const std::uint64_t limit = range - (range % static_cast<std::uint64_t>(n));
+  for (;;) {
+    const std::uint32_t value = static_cast<std::uint32_t>(rng());
+    if (static_cast<std::uint64_t>(value) < limit) {
+      return static_cast<std::size_t>(value) % n;
+    }
+  }
+}
+
 }  // namespace
 
 Chart generateChart(std::span<const Milliseconds> onsets, const TempoEstimate& tempo,
@@ -171,12 +187,19 @@ Chart generateChart(std::span<const Milliseconds> onsets, const TempoEstimate& t
                               notesInWindow < rules.maxPerFourBeats && candidates.size() >= 2U &&
                               (options.difficulty != Difficulty::Hard || isWholeBeat(beat));
     if (jumpEligible) {
-      std::vector<std::size_t> shuffled = candidates;
-      std::shuffle(shuffled.begin(), shuffled.end(), rng);
-      std::array<std::size_t, 2> lanes{shuffled[0], shuffled[1]};
+      const std::size_t first = candidates[pickIndex(rng, candidates.size())];
+      std::vector<std::size_t> remaining;
+      remaining.reserve(candidates.size() - 1U);
+      for (const std::size_t candidate : candidates) {
+        if (candidate != first) {
+          remaining.push_back(candidate);
+        }
+      }
+      const std::size_t second = remaining[pickIndex(rng, remaining.size())];
+      std::array<std::size_t, 2> lanes{first, second};
       std::sort(lanes.begin(), lanes.end());
       for (const std::size_t laneIndex : lanes) {
-        const Lane lane = static_cast<Lane>(laneIndex);
+        const Lane lane = kLanes[laneIndex];
         chart.notes.push_back(Note{beat, lane, NoteKind::Tap, 0.0});
         lastBeatByLane[laneIndex] = beat;
         previousLane = lane;
@@ -186,9 +209,8 @@ Chart generateChart(std::span<const Milliseconds> onsets, const TempoEstimate& t
       continue;
     }
 
-    std::uniform_int_distribution<std::size_t> pick(0U, candidates.size() - 1U);
-    const std::size_t laneIndex = candidates[pick(rng)];
-    const Lane lane = static_cast<Lane>(laneIndex);
+    const std::size_t laneIndex = candidates[pickIndex(rng, candidates.size())];
+    const Lane lane = kLanes[laneIndex];
     chart.notes.push_back(Note{beat, lane, NoteKind::Tap, 0.0});
     lastBeatByLane[laneIndex] = beat;
     previousLane = lane;
