@@ -1,87 +1,65 @@
-# PS2-era dancer style options — A, B, C
+# PS2-era DDR dancer style options — rework round 1
 
-Three full-body dancers in A-pose, built for a Dance Dance Revolution-style
-rhythm game (Unreal Engine 5 import later). All three keep the PS2 look:
-flat-shaded low-poly faceting, no subdivision, one low-res texture atlas,
-nearest (Closest) filtering, no normal maps / no PBR. No rigs (optional
-for these mockups) and no animation — meshes only.
+Three A-pose dancer mockups built procedurally in Blender 5.3 (EEVEE renders,
+flat grey world background, one sun, 40 mm camera at chest height, same
+lighting/camera for all three). No subdivision — visible low-poly faceting is
+intentional. No rigs (optional for mockups); all meshes are single joined
+objects.
 
-Common render setup: EEVEE, flat grey background (0.5 grey), one sun
-from front-top-right, 40 mm camera at chest height aimed slightly down
-so the whole body fits, 1024×1024 PNG. Wire previews are the front
-render with the wireframe pass overlaid in black and the triangle count
-in the top-left corner. `dancer_X_atlas.png` is the native-size texture
-used by the `.blend`/`.fbx`; `dancer_X_atlas_preview.png` is the same
-atlas scaled ×4 with nearest filtering.
+## Naming note
+`dancer_X_atlas.png` is the native-size texture (128×128 or 256×256) used by
+the `.blend`/`.fbx`. `dancer_X_atlas_preview.png` is the same atlas scaled ×4
+with nearest-neighbour filtering, for inspection.
 
 ## Option A — "Street dancer"
-
-- Triangles: **2,636** (target ~2,500)
-- Texture: **256×256** single atlas, hand-painted shading
-- Height: 1.80 m; chunky, exaggerated arcade proportions
-- Style intent: classic DDR-arcade hip-hop dancer — oversized sneakers
-  with white soles, baggy jeans (flared shin cuffs), teal hoodie with
-  kangaroo pocket and yellow zipper/wristbands, red cap, hood behind
-  the neck. The atlas uses 32 px slots per body part with light/mid/
-  dark horizontal bands and a darkened edge, so shading reads at PS2
-  resolution without any dynamic lights doing the work.
-- Full cast: keep the chunky template and re-skin the atlas. Male
-  variant: same proportions, cap swapped for a flat cap or headband,
-  hoodie colours changed. Female variant: slim the torso cylinders
-  slightly, add a skirt slot in the atlas, keep the big shoes.
-  Outfits are atlas swaps only (hoodie/jeans/cap palette + a couple of
-  stripe slots) — no geometry changes needed for ~6–8 costumes.
+- **2,568 triangles**, 256×256 atlas.
+- Chunky arcade-era hip-hop proportions: oversized sneakers (0.22×0.44 m,
+  toes toward −Y), baggy hoodie (lofted torso with chest/waist/hips + neck,
+  pocket, zipper, drawstrings, hood torus), jeans with stitching, cap with
+  forward brim, mitten hands with thumbs, knee spheres.
+- Hand-painted atlas: every 32 px cell used (64/64), per-part UV islands,
+  64×64 face slot (eyes/brows/nose/mouth), fold/zipper/jeans detail.
 
 ## Option B — "Chibi pop idol"
-
-- Triangles: **1,528** (target ~1,500)
-- Texture: **128×128** single atlas, hard-edged shading
-- Height: 1.06 m; head is ~35% of body height (super-deformed)
-- Style intent: bright, saturated anime idol — pink hair with side
-  puffs and twin tails, cyan jacket, pink flared skirt, yellow bow
-  and oversized yellow shoes. Shading is deliberately hard-edged:
-  the atlas uses only light/base/dark bands with no gradient, plus
-  real vertex colours (height-banded 1.05 / 0.85 / 0.68) multiplied
-  into the material, so forms read as flat colour blocks like a
-  PS2 chibi.
-- Full cast: the template is the cast — reskin the 128 px atlas
-  (hair/jacket/skirt/shoe slots are independent). Male variant:
-  swap skirt slot for shorts (same cone, narrower bottom), keep
-  twin tails off, add a headband slot. Female variants: hair
-  colours/styles via the hair, puff and tail slots. Because the
-  budget is only ~1,500 tris, new outfits must reuse the same
-  geometry; only colour/pattern changes are free.
+- **1,520 triangles**, 128×128 atlas.
+- Super-deformed: head is ~31% of total height (1.26 m tall). Bright saturated
+  flat colours, hard two-tone shading painted into the atlas (vertex-colour
+  style), pink jacket with star print, striped skirt, purple hair shell with
+  fringe, mitten hands with thumbs, knee spheres.
 
 ## Option C — "Realistic club dancer"
+- **3,640 triangles**, 256×256 atlas.
+- Realistic proportions (1.78 m): lofted torso with chest/waist/hips + neck,
+  4-finger block hands with thumbs, knee spheres, legs joined at the hips,
+  hair as one shell with a 5-piece fringe arc, mesh nose + brow ridge.
+- Baked-lighting atlas: shirt print, hair strands, shoe laces, baked AO under
+  the arms and chin. No random speckle. 64×64 face slot with eyes/brows/
+  nose/mouth.
 
-- Triangles: **3,940** (target ~4,000)
-- Texture: **256×256** single atlas, baked lighting + painted detail
-- Height: 1.86 m; realistic proportions (head ~12% of height)
-- Style intent: late-PS2 fighting/sports-game look — slim build,
-  fitted dark top with collar and cuffs, dark pants, white trainers
-  with red laces, brown hair with fringe and earrings. The atlas
-  bakes a left-to-right light falloff and top/bottom shading into
-  every 32 px slot, plus dense painted speckle, so the mesh looks
-  lit and detailed even though the render uses one plain sun.
-  Still flat-shaded — faceting is visible on the head and shoulders.
-- Full cast: this is the most expensive template, so variants cost
-  geometry. Male variant: widen shoulders/torso, remove fringe and
-  earrings, add a chest slot. Female variants: hair length changes
-  need new hair geometry (the current hair is a single shell);
-  outfits need new slots (belt, cuffs, laces are already separate).
-  Budget ~4,000 tris per character, so a cast of 6 is ~24k tris —
-  fine for PS2-era staging, but do not exceed 4,500 per dancer.
+## Mesh connectivity (check d)
+Parts are deep-overlapping primitives joined into one mesh (PS2 hard-surface
+style) rather than boolean-fused, so each part remains its own connected
+component inside the joined object. Every limb is continuous: torso loft →
+neck → head; shoulder spheres → upperarm → forearm → palm/fingers; thigh →
+knee sphere → shin → shoe. No floating or disconnected parts — overlaps are
+volumetric, so silhouettes read as one character.
 
-## Limits check
+## What would change for a full cast
+- **Male/female variants:** reuse the torso loft with different ring radii
+  (broader shoulders / narrower waist for male, opposite for female), swap
+  head scale and hair shell/fringe, keep the same limb construction and
+  atlas layout so retexturing is cheap.
+- **Outfits:** the atlas is organised per body part (front/side cells), so a
+  new outfit = repaint the same cells (hoodie → jacket, jeans → skirt, etc.)
+  without touching the mesh or UVs. Add a second atlas page only if a design
+  needs more than the 64 cells.
+- **Rigging (later):** add a ~20-bone skeleton (spine, neck/head, upperarm/
+  forearm/hand, thigh/shin/foot per side) and weight by part — the joined
+  mesh is already split by body part, which maps cleanly to bones.
+- **Animation:** out of scope here; A-pose is the rigging base pose.
 
-| Option | Tris (1,500–4,500) | Atlas (128 or 256) | Bones | Notes |
-|---|---|---|---|---|
-| A | 2,636 ✓ | 256×256 ✓ | unrigged | one material, one atlas |
-| B | 1,528 ✓ | 128×128 ✓ | unrigged | + vertex colours |
-| C | 3,940 ✓ | 256×256 ✓ | unrigged | one material, one atlas |
-
-All three export as FBX 7400 (single joined mesh, origin at the
-ground, facing −Y). Working copies of the `.blend` files were also
-saved to `/Volumes/Storage/paperclip-3d/blender/` (the
-`ddr-mockups/` subfolder could not be created from the headless
-Blender's safe mode, so they sit alongside in `blender/`).
+## Files per option
+`dancer_X.blend`, `dancer_X.fbx` (FBX 7400), `dancer_X_atlas.png`,
+`dancer_X_front.png`, `_three_quarter.png`, `_side.png`, `_back.png`,
+`_wire.png` (Freestyle edges over the shaded front, tri count in corner),
+`_atlas_preview.png`. Plus `options_ABC.png` (3072×1024 comparison sheet).
