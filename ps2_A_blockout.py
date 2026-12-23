@@ -8,8 +8,14 @@
 # Units: metres. Feet on Z=0, faces -Y, left side +X (.L = +X).
 # Run in Blender 5.3 (e.g. via the Blender MCP server, or
 # blender --background --python ps2_A_blockout.py).
-# Renders and the .blend are written to /Volumes/Storage/paperclip-3d/blender/
-# and (second pass) to the local .orch/out/ folder.
+# Renders and the .blend go to /Volumes/Storage/paperclip-3d/blender/ by
+# default. A second folder is optional: set SECOND_OUT_DIR below, or set
+# the scene custom property "ps2_second_out_dir" before running (e.g.
+# blender --background --python-expr
+#   "bpy.context.scene['ps2_second_out_dir'] = '/path/to/out'"
+#   --python ps2_A_blockout.py). The MCP safe mode forbids os/sys
+#   imports, so env vars / argv cannot be read when driven via the
+#   MCP server; the custom property is the bpy-only equivalent.
 
 import bpy
 import bmesh
@@ -20,7 +26,7 @@ from mathutils import Vector
 H = 1.78  # character height (m)
 HEAD_H = H / 7.0  # 0.2542857... m, top of head to chin
 SHOULDER_TARGET = 2.4  # shoulder width in head heights (A)
-SHOULDER_Z = 1.48  # shoulder joint height (m)
+SHOULDER_Z = 1.46  # shoulder joint height = torso top (shoulder line)
 
 BODY_NAMES = [
     "Head",
@@ -40,10 +46,25 @@ BODY_NAMES = [
     "Foot.R",
 ]
 
-OUT_DIRS = [
-    "/Volumes/Storage/paperclip-3d/blender/",
-    "/opt/orchestrator-runner/data/scratch/92418af7-ea6a-46c5-8889-98789e1a5880/T-18/.orch/out/",
-]
+PRIMARY_OUT_DIR = "/Volumes/Storage/paperclip-3d/blender/"
+SECOND_OUT_DIR = ""  # optional second folder; "" = Mac folder only
+
+
+def get_out_dirs():
+    dirs = [PRIMARY_OUT_DIR]
+    second = SECOND_OUT_DIR
+    try:
+        prop = bpy.context.scene.get("ps2_second_out_dir")
+        if prop:
+            second = prop
+    except Exception:
+        pass
+    if second:
+        if not second.endswith("/"):
+            second = second + "/"
+        if second != PRIMARY_OUT_DIR:
+            dirs.append(second)
+    return dirs
 
 
 # ---------------------------------------------------------------- helpers
@@ -219,36 +240,38 @@ def build_character(m_skin, m_body, m_feet):
         8,
         m_skin,
     )
-    # --- Neck ------------------------------------------------------------
+    # --- Neck: visible between the torso top (1.46) and the chin (1.526) --
     build_loft(
         "Neck",
-        Vector((0.0, 0.0, 1.44)),
+        Vector((0.0, 0.0, 1.42)),
         Vector((0.0, 0.0, 1.0)),
         [
-            (0.0, 0.052, 0.048, Vector((0.0, 0.0, 0.0))),
-            (0.065, 0.055, 0.050, Vector((0.0, 0.0, 0.0))),
-            (0.13, 0.048, 0.045, Vector((0.0, 0.0, 0.0))),
+            (0.0, 0.056, 0.052, Vector((0.0, 0.0, 0.0))),
+            (0.06, 0.058, 0.054, Vector((0.0, 0.0, 0.0))),
+            (0.12, 0.052, 0.048, Vector((0.0, 0.0, 0.0))),
         ],
         6,
         m_skin,
     )
     # --- Torso: hips -> waist -> chest -> shoulders ----------------------
+    # Top (shoulder) ring is the widest, wider than the hips: a trapezoid.
+    # Bottom at Z=1.00 so the thigh tops (Z=1.04) sit inside the torso.
     build_loft(
         "Torso",
-        Vector((0.0, 0.0, 0.96)),
+        Vector((0.0, 0.0, 1.00)),
         Vector((0.0, 0.0, 1.0)),
         [
-            (0.0, 0.185, 0.115, Vector((0.0, 0.0, 0.0))),
-            (0.22, 0.155, 0.105, Vector((0.0, 0.0, 0.0))),
-            (0.42, 0.200, 0.125, Vector((0.0, 0.0, 0.0))),
-            (0.58, 0.185, 0.115, Vector((0.0, 0.0, 0.0))),
+            (0.0, 0.205, 0.125, Vector((0.0, 0.0, 0.0))),
+            (0.16, 0.175, 0.110, Vector((0.0, 0.0, 0.0))),
+            (0.32, 0.215, 0.130, Vector((0.0, 0.0, 0.0))),
+            (0.46, 0.225, 0.120, Vector((0.0, 0.0, 0.0))),
         ],
         8,
         m_body,
     )
     # --- Arms: A-pose, 45 deg down from horizontal, slightly forward ----
     for side, sign in (("L", 1.0), ("R", -1.0)):
-        shoulder = Vector((sign * 0.245, 0.0, SHOULDER_Z))
+        shoulder = Vector((sign * 0.25, 0.0, SHOULDER_Z))
         upper_axis = Vector((sign * 0.98, -0.20, -1.0)).normalized()
         elbow = shoulder + upper_axis * 0.32
         build_loft(
@@ -256,9 +279,9 @@ def build_character(m_skin, m_body, m_feet):
             shoulder,
             upper_axis,
             [
-                (0.0, 0.075, 0.062, Vector((0.0, 0.0, 0.0))),
-                (0.16, 0.056, 0.048, Vector((0.0, 0.0, 0.0))),
-                (0.32, 0.048, 0.042, Vector((0.0, 0.0, 0.0))),
+                (0.0, 0.095, 0.078, Vector((0.0, 0.0, 0.0))),
+                (0.16, 0.070, 0.058, Vector((0.0, 0.0, 0.0))),
+                (0.32, 0.060, 0.052, Vector((0.0, 0.0, 0.0))),
             ],
             6,
             m_body,
@@ -271,9 +294,9 @@ def build_character(m_skin, m_body, m_feet):
             fore_start,
             fore_axis,
             [
-                (0.0, 0.050, 0.044, Vector((0.0, 0.0, 0.0))),
-                (0.17, 0.044, 0.038, Vector((0.0, 0.0, 0.0))),
-                (0.34, 0.036, 0.030, Vector((0.0, 0.0, 0.0))),
+                (0.0, 0.062, 0.054, Vector((0.0, 0.0, 0.0))),
+                (0.17, 0.054, 0.047, Vector((0.0, 0.0, 0.0))),
+                (0.34, 0.045, 0.038, Vector((0.0, 0.0, 0.0))),
             ],
             6,
             m_body,
@@ -284,9 +307,9 @@ def build_character(m_skin, m_body, m_feet):
             hand_start,
             fore_axis,
             [
-                (0.0, 0.038, 0.028, Vector((0.0, 0.0, 0.0))),
-                (0.09, 0.040, 0.030, Vector((0.0, 0.0, 0.0))),
-                (0.18, 0.030, 0.022, Vector((0.0, 0.0, 0.0))),
+                (0.0, 0.042, 0.031, Vector((0.0, 0.0, 0.0))),
+                (0.09, 0.044, 0.033, Vector((0.0, 0.0, 0.0))),
+                (0.18, 0.033, 0.024, Vector((0.0, 0.0, 0.0))),
             ],
             6,
             m_skin,
@@ -320,15 +343,16 @@ def build_character(m_skin, m_body, m_feet):
             6,
             m_body,
         )
-        # Foot placeholder: horizontal 8-sided loft, heel (+Y) to toe (-Y).
+        # Foot: horizontal 8-sided loft, heel (+Y, under the shin) to
+        # toe (-Y). Length 0.27 m; heel/mid rings sit on Z=0.
         build_loft(
             "Foot." + side,
-            Vector((x, 0.06, 0.035)),
+            Vector((x, 0.04, 0.038)),
             Vector((0.0, -1.0, 0.0)),
             [
-                (0.0, 0.040, 0.035, Vector((0.0, 0.0, 0.0))),
-                (0.10, 0.046, 0.035, Vector((0.0, 0.0, 0.0))),
-                (0.20, 0.036, 0.032, Vector((0.0, 0.0, 0.0))),
+                (0.0, 0.048, 0.038, Vector((0.0, 0.0, 0.0))),
+                (0.13, 0.052, 0.038, Vector((0.0, 0.0, 0.0))),
+                (0.27, 0.042, 0.034, Vector((0.0, 0.0, 0.0))),
             ],
             8,
             m_feet,
@@ -425,6 +449,42 @@ def print_checks():
         width / HEAD_H,
         "target",
         SHOULDER_TARGET,
+    )
+    # Neck visibility: torso top vs chin; foot length; hip vs thigh width.
+    tmins, tmaxs = world_bbox(bpy.data.objects["Torso"])
+    nmins, nmaxs = world_bbox(bpy.data.objects["Neck"])
+    print(
+        "MEASURE torso_top_z",
+        tmaxs.z,
+        "torso_bottom_z",
+        tmins.z,
+        "chin_z",
+        hmins.z,
+        "neck_z",
+        nmins.z,
+        nmaxs.z,
+        "visible_neck",
+        hmins.z - tmaxs.z,
+    )
+    fmins, fmaxs = world_bbox(bpy.data.objects["Foot.L"])
+    print(
+        "MEASURE foot_length_m",
+        fmaxs.y - fmins.y,
+        "heel_y",
+        fmaxs.y,
+        "toe_y",
+        fmins.y,
+        "foot_width_m",
+        fmaxs.x - fmins.x,
+    )
+    thmins, thmaxs = world_bbox(bpy.data.objects["Thigh.L"])
+    print(
+        "MEASURE hip_max_x",
+        tmaxs.x,
+        "thigh_outer_x",
+        thmaxs.x,
+        "thigh_top_z",
+        thmaxs.z,
     )
     # Joint bbox overlap / touch (AABB, 1 mm tolerance).
     pairs = [
@@ -548,10 +608,11 @@ def build_rig(m_guide, m_wire, total_tris):
         tri.min_vertices = 3
         wire = dup.modifiers.new("Wireframe", "WIREFRAME")
         wire.use_replace = True
-        # Blender 5.3 Wireframe "thickness" is a factor, not metres:
-        # 0.001 renders as ~1 px lines at this ortho scale (the thin-line
-        # intent of the spec's 0.003 m; 0.003 here renders 3-7 px tubes).
-        wire.thickness = 0.001
+        # Spec thickness 0.003. The dark outline drawn around every
+        # *_Wire object by Workbench is turned off for the wire pass
+        # only (see render_view), which is what kept the lines faint
+        # and broken at smaller thicknesses.
+        wire.thickness = 0.003
         wire.offset = 0.0
         wire.use_even_offset = False
         wire.use_relative_offset = False
@@ -622,8 +683,18 @@ def render_view(
     for w in wires:
         w.hide_render = not show_wire
     text_obj.hide_render = not show_wire
-    bpy.context.scene.render.filepath = out_dir + filename
-    bpy.ops.render.render(write_still=True)
+    sh = bpy.context.scene.display.shading
+    # Wire pass only: turn the Workbench object outline off so the
+    # wireframe tubes render as light yellow lines, not dark dots.
+    # Restored immediately afterwards.
+    outline_was = sh.show_object_outline
+    if show_wire:
+        sh.show_object_outline = False
+    try:
+        bpy.context.scene.render.filepath = out_dir + filename
+        bpy.ops.render.render(write_still=True)
+    finally:
+        sh.show_object_outline = outline_was
     print("RENDERED", out_dir + filename)
 
 
@@ -651,7 +722,7 @@ def main():
         ("ps2_A_blockout_proportions.png", 0.0, True, False),
         ("ps2_A_blockout_wire.png", 0.0, False, True),
     ]
-    for out_dir in OUT_DIRS:
+    for out_dir in get_out_dirs():
         try:
             for filename, deg, sg, sw in views:
                 render_view(
@@ -660,14 +731,14 @@ def main():
         except Exception as err:
             print("RENDER DIR FAILED", out_dir, err)
     # Leave the saved file in the clean default state (front view,
-    # guides / wire / text hidden) and save the .blend to both folders.
+    # guides / wire / text hidden) and save the .blend to all folders.
     pivot.rotation_euler = (0.0, 0.0, 0.0)
     for g in guides:
         g.hide_render = True
     for w in wires:
         w.hide_render = True
     text_obj.hide_render = True
-    for out_dir in OUT_DIRS:
+    for out_dir in get_out_dirs():
         try:
             bpy.ops.wm.save_as_mainfile(filepath=out_dir + "ps2_A_blockout.blend")
             print("SAVED", out_dir + "ps2_A_blockout.blend")
