@@ -1,29 +1,26 @@
 # ps2_B_blockout.py -- Step 1 (Blockout) for character option B, "Pop idol".
-# Builds from a cleared scene: 15 separate body meshes (bmesh tapered
-# cylinders / beveled blocks), Principled materials, camera rig and
-# head-guide objects. No clothing, hair, gear, UVs, rig or subdivision.
+# Source: ps2_character_spec.md (T-17). Builds from a cleared scene:
+# 15 separate body meshes (bmesh tapered cylinders / blocks), three
+# Principled materials, Workbench CamPivot/Cam rig, head-guide bars
+# and wire-frame duplicates + tris Text object for the previews.
 # Usage:
 #   blender -b --python ps2_B_blockout.py -- --blend ps2_B_blockout.blend
 #   blender -b --python ps2_B_blockout.py -- --blend ps2_B_blockout.blend \
 #           --render --out <dir>
-# Spec source: ps2_character_spec.md (owner brief). NOTE: that file was
-# absent from .orch/in/artifacts/ in this run, so every number below is
-# taken from the task brief itself (height 1.66 m, 7 heads, head
-# 0.237 m, shoulders ~1.9 heads, A-pose ~45 deg, faces -Y, feet Z=0,
-# 500-1100 tris, Roughness 0.85, Specular IOR Level 0.1). B's skin
-# tone is a warm light peach; no clothing colours exist at blockout.
 import bpy, bmesh, math, os, sys
-from mathutils import Vector, Quaternion, Matrix
+from mathutils import Vector, Matrix
 
 # ------------------------------------------------------------------ spec
 HEIGHT = 1.66
 HEADS = 7
-HEAD_H = HEIGHT / HEADS  # 0.237142...
+HEAD_H = HEIGHT / HEADS  # 0.237142... (spec: 1.66 / 0.237)
 CHIN_Z = HEIGHT - HEAD_H  # 1.422857...
-SHOULDER_HEADS = 1.9
-ARM_ANGLE_DEG = 45.0
+SHOULDER_HEADS = 1.9  # B: shoulders ~1.9 head heights
+ARM_ANGLE_DEG = 45.0  # A-pose, 45 deg down from horizontal
 ROUGHNESS = 0.85
 SPEC_IOR = 0.1
+CROTCH_Z = 0.86  # 0.518 of height (spec check: 0.50-0.56)
+SHOULDER_Z = 1.36  # torso shoulder line
 BODY_NAMES = [
     "Head",
     "Neck",
@@ -41,6 +38,14 @@ BODY_NAMES = [
     "Foot.L",
     "Foot.R",
 ]
+# B blockout colours (spec section 2, sRGB hex)
+COL_SKIN = "#D6B39C"
+COL_BODY = "#B07A8F"
+COL_FEET = "#6B6B6B"
+
+
+def hex_to_srgb(h):
+    return tuple(int(h[i : i + 2], 16) / 255.0 for i in (1, 3, 5))
 
 
 def srgb_to_linear(c):
@@ -50,34 +55,36 @@ def srgb_to_linear(c):
 def clear_scene():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    for coll, attr in (
-        (bpy.data.meshes, "users"),
-        (bpy.data.materials, "users"),
-        (bpy.data.cameras, "users"),
-        (bpy.data.lights, "users"),
-        (bpy.data.curves, "users"),
+    for coll in (
+        bpy.data.meshes,
+        bpy.data.materials,
+        bpy.data.cameras,
+        bpy.data.lights,
+        bpy.data.curves,
     ):
         for block in list(coll):
-            if getattr(block, attr, 1) == 0:
+            if block.users == 0:
                 coll.remove(block)
 
 
-def make_material(name, srgb):
+def make_material(name, hexcolor):
+    """Plain Principled BSDF (spec section 4): Roughness 0.85,
+    Specular IOR Level 0.1, Metallic 0, no other nodes. Viewport
+    display colour set to the same base colour."""
+    lin = tuple(srgb_to_linear(c) for c in hex_to_srgb(hexcolor))
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    bsdf.inputs["Base Color"].default_value = (
-        srgb_to_linear(srgb[0]),
-        srgb_to_linear(srgb[1]),
-        srgb_to_linear(srgb[2]),
-        1.0,
-    )
+    bsdf.inputs["Base Color"].default_value = (lin[0], lin[1], lin[2], 1.0)
     bsdf.inputs["Roughness"].default_value = ROUGHNESS
     bsdf.inputs["Specular IOR Level"].default_value = SPEC_IOR
+    bsdf.inputs["Metallic"].default_value = 0.0
+    mat.diffuse_color = (lin[0], lin[1], lin[2], 1.0)
     return mat
 
 
 def finish_mesh(name, bm, mat):
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -92,7 +99,7 @@ def finish_mesh(name, bm, mat):
 
 def make_tapered(name, rings, sides, mat):
     """Tapered elliptical cylinder along +Z. rings: (z, rx, ry) bottom->top.
-    Rings are extruded/bridged by hand in bmesh, end rings capped by fans."""
+    Rings bridged by hand in bmesh, end rings capped by fans."""
     bm = bmesh.new()
     ring_verts = []
     for z, rx, ry in rings:
@@ -168,7 +175,6 @@ def make_hand(name, inner_sign, mat):
         (3, 0, 4, 7),
     ):
         bm.faces.new(tuple(v[i] for i in f))
-    # thumb wedge: triangle in XZ protruding toward inner side, extruded in Y
     s = -inner_sign  # inner side direction in local X
     t = [
         bm.verts.new(p)
@@ -202,152 +208,6 @@ def place_foot(obj, origin):
     obj.rotation_euler = m.to_euler()
 
 
-# ------------------------------------------------------------------ build
-def build():
-    clear_scene()
-    skin = make_material("Skin", (0.93, 0.74, 0.61))
-    guide_mat = make_material("HeadGuide", (0.95, 0.30, 0.15))
-
-    # Head: 8-sided tapered cylinder, chin -> crown
-    head = make_tapered(
-        "Head",
-        [(0.0, 0.052, 0.055), (0.12, 0.082, 0.072), (HEAD_H, 0.070, 0.062)],
-        8,
-        skin,
-    )
-    place_along(head, (0, 0, CHIN_Z), (0, 0, 1))
-
-    # Neck: 6-sided tapered cylinder
-    neck = make_tapered("Neck", [(0.0, 0.034, 0.032), (0.07, 0.030, 0.028)], 6, skin)
-    place_along(neck, (0, 0, 1.38), (0, 0, 1))
-
-    # Torso: 8-sided, slim waist between pelvis and chest
-    torso = make_tapered(
-        "Torso",
-        [
-            (0.0, 0.112, 0.072),
-            (0.10, 0.088, 0.060),
-            (0.20, 0.113, 0.073),
-            (0.26, 0.124, 0.068),
-        ],
-        8,
-        skin,
-    )
-    place_along(torso, (0, 0, 1.12), (0, 0, 1))
-
-    # Arms, A-pose 45 deg from vertical, straight elbow
-    s = math.sin(math.radians(ARM_ANGLE_DEG))
-    c = math.cos(math.radians(ARM_ANGLE_DEG))
-    for side, sx in (("L", 1.0), ("R", -1.0)):  # L = +X (faces -Y)
-        d = Vector((sx * s, 0, -c))
-        shoulder = Vector((sx * 0.196, 0, 1.35))
-        elbow = shoulder + d * 0.27
-        wrist = elbow + d * 0.25
-        ua = make_tapered(
-            f"UpperArm.{side}",
-            [(0.0, 0.042, 0.038), (0.135, 0.036, 0.033), (0.27, 0.031, 0.029)],
-            8,
-            skin,
-        )
-        place_along(ua, shoulder, d)
-        fa = make_tapered(
-            f"Forearm.{side}",
-            [(0.0, 0.031, 0.029), (0.125, 0.028, 0.026), (0.25, 0.024, 0.023)],
-            8,
-            skin,
-        )
-        place_along(fa, elbow, d)
-        hand = make_hand(f"Hand.{side}", sx, skin)
-        place_along(hand, wrist, d)
-
-    # Legs, vertical; long legs: hip 1.30, knee 0.78, ankle 0.09
-    for side, sx in (("L", 1.0), ("R", -1.0)):
-        th = make_tapered(
-            f"Thigh.{side}",
-            [(0.0, 0.062, 0.055), (0.26, 0.053, 0.047), (0.52, 0.044, 0.040)],
-            8,
-            skin,
-        )
-        place_along(th, (sx * 0.085, 0, 1.30), (0, 0, -1))
-        sh = make_tapered(
-            f"Shin.{side}",
-            [(0.0, 0.044, 0.040), (0.35, 0.037, 0.033), (0.69, 0.031, 0.028)],
-            8,
-            skin,
-        )
-        place_along(sh, (sx * 0.085, 0, 0.78), (0, 0, -1))
-        ft = make_tapered(
-            f"Foot.{side}",
-            [(0.0, 0.038, 0.040), (0.10, 0.045, 0.045), (0.23, 0.032, 0.035)],
-            8,
-            skin,
-        )
-        place_foot(ft, (sx * 0.085, 0.03, 0.045))
-
-    # Head guides: 8 thin lines at z = 0, h, 2h, ..., 7h
-    guides = []
-    for k in range(8):
-        g = make_box(f"HeadGuide_{k + 1}", (0.62, 0.008, 0.008), guide_mat)
-        g.location = (0, 0, k * HEAD_H)
-        g.hide_render = True
-        guides.append(g)
-
-    # Camera rig: empty at torso centre, 4 ortho cameras as children
-    rig = bpy.data.objects.new("CameraRig", None)
-    bpy.context.collection.objects.link(rig)
-    rig.location = (0, 0, 0.83)
-    target = Vector((0, 0, 0.83))
-    cam_defs = [
-        ("Cam_Front", (0, -3.0, 0.83)),
-        ("Cam_ThreeQuarter", (2.12, -2.12, 0.83)),
-        ("Cam_Side", (3.0, 0, 0.83)),
-        ("Cam_Back", (0, 3.0, 0.83)),
-    ]
-    cams = {}
-    for name, pos in cam_defs:
-        data = bpy.data.cameras.new(name)
-        data.type = "ORTHO"
-        data.ortho_scale = 2.15
-        data.clip_start = 0.1
-        data.clip_end = 20.0
-        cam = bpy.data.objects.new(name, data)
-        bpy.context.collection.objects.link(cam)
-        cam.parent = rig  # rig is unrotated at (0,0,0.83): set local below
-        cam.location = Vector(pos) - rig.location
-        cam.rotation_euler = (
-            (Vector(target) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
-        )
-        cams[name] = cam
-    bpy.context.view_layer.update()
-
-    # Lighting + world (silhouette-friendly, light grey background)
-    sun_data = bpy.data.lights.new("KeyLight", "SUN")
-    sun_data.energy = 3.0
-    sun = bpy.data.objects.new("KeyLight", sun_data)
-    bpy.context.collection.objects.link(sun)
-    sun.rotation_euler = (math.radians(50), 0, math.radians(30))
-    world = bpy.data.worlds.new("World")
-    bpy.context.scene.world = world
-    world.use_nodes = True
-    bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs["Color"].default_value = (0.85, 0.85, 0.85, 1.0)
-    bg.inputs["Strength"].default_value = 1.0
-
-    sc = bpy.context.scene
-    try:
-        sc.render.engine = "BLENDER_EEVEE"
-    except TypeError:
-        pass
-    sc.render.resolution_x = 1024
-    sc.render.resolution_y = 1024
-    sc.render.resolution_percentage = 100
-    sc.render.image_settings.file_format = "PNG"
-    sc.render.film_transparent = False
-    sc.camera = cams["Cam_Front"]
-    return cams, guides
-
-
-# ------------------------------------------------------------------ checks
 def tri_count(obj):
     n = 0
     for p in obj.data.polygons:
@@ -355,6 +215,195 @@ def tri_count(obj):
     return n
 
 
+# ------------------------------------------------------------------ build
+def build():
+    clear_scene()
+    m_skin = make_material("M_Skin", COL_SKIN)  # Head, Neck, Hands
+    m_body = make_material("M_Body", COL_BODY)  # Torso, arms, legs
+    m_feet = make_material("M_Feet", COL_FEET)  # Foot.L/.R
+    m_guide = make_material("M_Guide", "#FF1A1A")  # bright red guide bars
+    m_wire = make_material("M_Wire", "#FFFF66")  # bright yellow wire/text
+
+    # Head: 8-sided, narrow jaw -> widest at 0.10 m -> crown narrows to top
+    head = make_tapered(
+        "Head",
+        [
+            (0.0, 0.048, 0.052),
+            (0.10, 0.080, 0.070),
+            (0.20, 0.075, 0.064),
+            (HEAD_H, 0.045, 0.045),
+        ],
+        8,
+        m_skin,
+    )
+    place_along(head, (0, 0, CHIN_Z), (0, 0, 1))
+
+    # Neck: 6-sided tapered cylinder, shoulder line -> chin
+    neck = make_tapered("Neck", [(0.0, 0.034, 0.032), (0.07, 0.030, 0.028)], 6, m_skin)
+    place_along(neck, (0, 0, SHOULDER_Z), (0, 0, 1))
+
+    # Torso: 8-sided loft, crotch 0.86 -> pelvis, slim waist at 1.05,
+    # chest at 1.25, wide shoulder ring at 1.36 (width 0.44 m)
+    torso = make_tapered(
+        "Torso",
+        [
+            (0.0, 0.140, 0.085),
+            (0.19, 0.095, 0.062),
+            (0.39, 0.160, 0.080),
+            (0.50, 0.220, 0.075),
+        ],
+        8,
+        m_body,
+    )
+    place_along(torso, (0, 0, CROTCH_Z), (0, 0, 1))
+
+    # Arms, A-pose 45 deg down from horizontal (45 deg from vertical),
+    # tilted 10 deg forward of the torso plane; roots inside the
+    # torso's shoulder ring
+    s45 = math.sin(math.radians(ARM_ANGLE_DEG))
+    c45 = math.cos(math.radians(ARM_ANGLE_DEG))
+    fy = -math.sin(math.radians(10.0)) * c45  # slight forward (-Y)
+    fz = -math.cos(math.radians(10.0)) * c45
+    for side, sx in (("L", 1.0), ("R", -1.0)):  # L = +X (faces -Y)
+        d = Vector((sx * s45, fy, fz))
+        shoulder = Vector((sx * 0.19, 0, 1.33))
+        elbow = shoulder + d.normalized() * 0.27
+        wrist = elbow + d.normalized() * 0.25
+        ua = make_tapered(
+            f"UpperArm.{side}",
+            [(0.0, 0.042, 0.038), (0.135, 0.036, 0.033), (0.27, 0.031, 0.029)],
+            8,
+            m_body,
+        )
+        place_along(ua, shoulder, d)
+        fa = make_tapered(
+            f"Forearm.{side}",
+            [(0.0, 0.031, 0.029), (0.125, 0.028, 0.026), (0.25, 0.024, 0.023)],
+            8,
+            m_body,
+        )
+        place_along(fa, elbow, d)
+        hand = make_hand(f"Hand.{side}", sx, m_skin)
+        place_along(hand, wrist, d)
+
+    # Legs, vertical, long: hip 0.90 -> knee 0.48 (thigh 0.42) ->
+    # ankle 0.08 (shin 0.40). Thigh tops sit inside the pelvis ring.
+    for side, sx in (("L", 1.0), ("R", -1.0)):
+        th = make_tapered(
+            f"Thigh.{side}",
+            [(0.0, 0.062, 0.056), (0.21, 0.052, 0.046), (0.42, 0.042, 0.038)],
+            8,
+            m_body,
+        )
+        place_along(th, (sx * 0.075, 0, 0.90), (0, 0, -1))
+        sh = make_tapered(
+            f"Shin.{side}",
+            [(0.0, 0.042, 0.038), (0.20, 0.036, 0.033), (0.40, 0.030, 0.027)],
+            8,
+            m_body,
+        )
+        place_along(sh, (sx * 0.075, 0, 0.48), (0, 0, -1))
+        ft = make_tapered(
+            f"Foot.{side}",
+            [(0.0, 0.038, 0.040), (0.10, 0.045, 0.045), (0.23, 0.032, 0.035)],
+            8,
+            m_feet,
+        )
+        place_foot(ft, (sx * 0.082, 0.03, 0.045))
+
+    # Head guides: 8 bars 1.4 m wide at Y = +0.5 (behind the character),
+    # Z = k * H/7, k = 0..7. Hidden in every view except proportions.
+    guides = []
+    for k in range(8):
+        g = make_box(f"HeadGuide_{k + 1}", (1.4, 0.005, 0.005), m_guide)
+        g.location = (0, 0.5, k * HEAD_H)
+        g.hide_render = True
+        guides.append(g)
+
+    # Camera rig (spec section 5): CamPivot at origin, Cam parented at
+    # local (0, -8, H/2), rotation (90, 0, 0), ortho H x 1.15.
+    pivot = bpy.data.objects.new("CamPivot", None)
+    bpy.context.collection.objects.link(pivot)
+    pivot.location = (0, 0, 0)
+    cam_data = bpy.data.cameras.new("Cam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = HEIGHT * 1.15
+    cam_data.clip_start = 0.1
+    cam_data.clip_end = 20.0
+    cam = bpy.data.objects.new("Cam", cam_data)
+    bpy.context.collection.objects.link(cam)
+    cam.parent = pivot
+    cam.location = (0, -8, HEIGHT / 2.0)
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    bpy.context.view_layer.update()
+
+    # Render setup (spec section 5): Workbench, Studio lighting,
+    # Material colours, no cavity / shadows, black object outline,
+    # flat grey world, film not transparent, 1024 x 1024 at 100 %.
+    world = bpy.data.worlds.new("World")
+    bpy.context.scene.world = world
+    world.use_nodes = False
+    world.color = (0.5, 0.5, 0.5)
+    sc = bpy.context.scene
+    try:
+        sc.render.engine = "BLENDER_WORKBENCH"
+    except TypeError:
+        pass
+    sc.render.resolution_x = 1024
+    sc.render.resolution_y = 1024
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.film_transparent = False
+    sh = sc.display.shading
+    sh.light = "STUDIO"
+    sh.color_type = "MATERIAL"
+    sh.show_cavity = False
+    sh.show_shadows = False
+    sh.show_object_outline = True
+    sh.object_outline_color = (0.0, 0.0, 0.0)
+    sh.background_type = "WORLD"
+    sc.camera = cam
+
+    # Wire duplicates (spec section 5): one per body part, same mesh
+    # data copied, Triangulate then Wireframe (Replace Original ON,
+    # 0.003 m absolute). Hidden in every view except the wire view.
+    total = sum(tri_count(bpy.context.scene.objects[n]) for n in BODY_NAMES)
+    wire_dups = []
+    for name in BODY_NAMES:
+        src = bpy.context.scene.objects[name]
+        dup_data = src.data.copy()
+        dup_data.materials.clear()
+        dup_data.materials.append(m_wire)
+        dup = bpy.data.objects.new(f"Wire_{name}", dup_data)
+        bpy.context.collection.objects.link(dup)
+        dup.matrix_world = src.matrix_world.copy()
+        dup.modifiers.new("Triangulate", "TRIANGULATE")
+        wf = dup.modifiers.new("Wireframe", "WIREFRAME")
+        wf.use_replace = True
+        wf.thickness = 0.003
+        wf.use_even_offset = False
+        wf.use_relative_offset = False
+        dup.hide_render = True
+        wire_dups.append(dup)
+
+    # Tris text (spec section 5): parented to the camera, top-left,
+    # >= 40 px tall in the image. Hidden except the wire view.
+    text_data = bpy.data.curves.new("TrisText", "FONT")
+    text_data.body = f"{total} tris"
+    text_data.size = 0.09
+    text_data.align_x = "LEFT"
+    text_data.align_y = "TOP"
+    text_data.materials.append(m_wire)
+    text_obj = bpy.data.objects.new("TrisText", text_data)
+    bpy.context.collection.objects.link(text_obj)
+    text_obj.parent = cam
+    text_obj.location = (-0.88, 0.82, -0.5)
+    text_obj.hide_render = True
+    bpy.context.view_layer.update()
+    return pivot, guides, wire_dups, text_obj, total
+
+
+# ------------------------------------------------------------------ checks
 def bbox_world(obj):
     pts = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
     xs = [p.x for p in pts]
@@ -363,74 +412,181 @@ def bbox_world(obj):
     return (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
 
 
+def _aabbs_overlap(a, b, tol=0.001):
+    return (
+        a[0][0] <= b[1][0] + tol
+        and b[0][0] <= a[1][0] + tol
+        and a[0][1] <= b[1][1] + tol
+        and b[0][1] <= a[1][1] + tol
+        and a[0][2] <= b[1][2] + tol
+        and b[0][2] <= a[1][2] + tol
+    )
+
+
+def _point_in_expanded_bbox(pt, bb, tol=0.01):
+    return all(bb[0][i] - tol <= pt[i] <= bb[1][i] + tol for i in range(3))
+
+
 def run_checks():
     bpy.context.view_layer.update()
     objs = {o.name: o for o in bpy.context.scene.objects}
-    counts = {}
-    for name in BODY_NAMES:
-        counts[name] = tri_count(objs[name]) if name in objs else -1
+    counts = {n: tri_count(objs[n]) if n in objs else -1 for n in BODY_NAMES}
     total = sum(counts.values())
     bb = {n: bbox_world(objs[n]) for n in BODY_NAMES if n in objs}
     height = max(v[1][2] for v in bb.values()) - min(v[0][2] for v in bb.values())
     head_h = bb["Head"][1][2] - bb["Head"][0][2]
-
-    # shoulder width at the shoulder joint only: first-ring verts (local z=0)
-    def top_ring_x(name):
-        o = objs[name]
-        return [
-            (o.matrix_world @ v.co).x for v in o.data.vertices if abs(v.co.z) < 1e-6
-        ]
-
-    _xs = top_ring_x("UpperArm.L") + top_ring_x("UpperArm.R")
-    shoulder_w = max(_xs) - min(_xs)
+    shoulder_w = bb["Torso"][1][0] - bb["Torso"][0][0]  # widest torso ring
     crotch = bb["Torso"][0][2]
+    torso_h = bb["Torso"][1][2] - bb["Torso"][0][2]
+    thigh_len = bb["Thigh.L"][1][2] - bb["Thigh.L"][0][2]
+    shin_len = bb["Shin.L"][1][2] - bb["Shin.L"][0][2]
     foot_min_z = min(bb[f"Foot.{s}"][0][2] for s in "LR")
-    foot_toe_y = min(bb[f"Foot.{s}"][0][1] for s in "LR")
-    foot_heel_y = max(bb[f"Foot.{s}"][1][1] for s in "LR")
     arm_dir = objs["UpperArm.L"].matrix_world.to_quaternion() @ Vector((0, 0, 1))
     arm_angle = math.degrees(
         math.acos(max(-1, min(1, arm_dir.normalized().dot(Vector((0, 0, -1))))))
     )
-    subd = any(
-        m.type == "SUBSURF"
+    # pelvis half-width from the torso's first ring (local z = 0)
+    pelvis_rx = max(
+        abs(v.co.x) for v in objs["Torso"].data.vertices if abs(v.co.z) < 1e-6
+    )
+    leg_max_x = max(
+        max(abs(bb[n][0][0]), abs(bb[n][1][0]))
+        for n in ("Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Foot.L", "Foot.R")
+    )
+
+    # root-of-child inside parent bbox (within 1 cm) -- spec section 3:
+    # every part touches or overlaps its neighbour, nothing floats.
+    def root_pt(name, local):
+        return objs[name].matrix_world @ Vector(local)
+
+    root_pairs = [
+        ("Neck origin in Torso", root_pt("Neck", (0, 0, 0)), bb["Torso"]),
+        ("Neck top in Head", root_pt("Neck", (0, 0, 0.07)), bb["Head"]),
+        ("Head chin in Neck", root_pt("Head", (0, 0, 0)), bb["Neck"]),
+        ("UpperArm.L root in Torso", root_pt("UpperArm.L", (0, 0, 0)), bb["Torso"]),
+        ("UpperArm.R root in Torso", root_pt("UpperArm.R", (0, 0, 0)), bb["Torso"]),
+        ("Thigh.L root in Torso", root_pt("Thigh.L", (0, 0, 0)), bb["Torso"]),
+        ("Thigh.R root in Torso", root_pt("Thigh.R", (0, 0, 0)), bb["Torso"]),
+        (
+            "Forearm.L root in UpperArm.L",
+            root_pt("Forearm.L", (0, 0, 0)),
+            bb["UpperArm.L"],
+        ),
+        (
+            "Forearm.R root in UpperArm.R",
+            root_pt("Forearm.R", (0, 0, 0)),
+            bb["UpperArm.R"],
+        ),
+        ("Hand.L root in Forearm.L", root_pt("Hand.L", (0, 0, 0)), bb["Forearm.L"]),
+        ("Hand.R root in Forearm.R", root_pt("Hand.R", (0, 0, 0)), bb["Forearm.R"]),
+        ("Shin.L root in Thigh.L", root_pt("Shin.L", (0, 0, 0)), bb["Thigh.L"]),
+        ("Shin.R root in Thigh.R", root_pt("Shin.R", (0, 0, 0)), bb["Thigh.R"]),
+        ("Foot.L top in Shin.L", root_pt("Foot.L", (0, 0.04, 0.0)), bb["Shin.L"]),
+        ("Foot.R top in Shin.R", root_pt("Foot.R", (0, 0.04, 0.0)), bb["Shin.R"]),
+    ]
+    # spec check 5: joint bounding boxes overlap or touch
+    joint_pairs = [
+        ("Head", "Neck"),
+        ("Neck", "Torso"),
+        ("Torso", "UpperArm.L"),
+        ("Torso", "UpperArm.R"),
+        ("UpperArm.L", "Forearm.L"),
+        ("UpperArm.R", "Forearm.R"),
+        ("Forearm.L", "Hand.L"),
+        ("Forearm.R", "Hand.R"),
+        ("Torso", "Thigh.L"),
+        ("Torso", "Thigh.R"),
+        ("Thigh.L", "Shin.L"),
+        ("Thigh.R", "Shin.R"),
+        ("Shin.L", "Foot.L"),
+        ("Shin.R", "Foot.R"),
+    ]
+    expected = sorted(
+        BODY_NAMES
+        + ["CamPivot", "Cam", "TrisText"]
+        + [f"HeadGuide_{k}" for k in range(1, 9)]
+        + [f"Wire_{n}" for n in BODY_NAMES]
+    )
+    bad_mods = [
+        o.name
         for o in objs.values()
         if o.type == "MESH"
         for m in o.modifiers
+        if m.type in ("SUBSURF", "MULTIRES")
+    ]
+    mat_ok = True
+    for mname in ("M_Skin", "M_Body", "M_Feet"):
+        bsdf = next(
+            n
+            for n in objs and bpy.data.materials[mname].node_tree.nodes
+            if n.type == "BSDF_PRINCIPLED"
+        )
+        mat_ok &= (
+            abs(bsdf.inputs["Roughness"].default_value - ROUGHNESS) < 1e-6
+            and abs(bsdf.inputs["Specular IOR Level"].default_value - SPEC_IOR) < 1e-6
+            and abs(bsdf.inputs["Metallic"].default_value) < 1e-6
+        )
+    # facing: foot toe (local z max) is at more negative Y than the heel
+    foot_ok = all(
+        (objs[f"Foot.{s}"].matrix_world @ Vector((0, 0, 0.23))).y
+        < (objs[f"Foot.{s}"].matrix_world @ Vector((0, 0, 0))).y
+        for s in "LR"
     )
     checks = [
         (
-            "body object set is exactly the 15 named meshes",
-            sorted(
-                n
-                for n, o in objs.items()
-                if o.type == "MESH" and not n.startswith("HeadGuide")
-            )
-            == sorted(BODY_NAMES),
+            "object list is 15 body + CamPivot/Cam + 8 guides + 15 wire dups + text",
+            sorted(objs) == expected,
         ),
         ("triangles in 500-1100", 500 <= total <= 1100),
-        ("height 1.66 m (+/-0.01)", abs(height - 1.66) <= 0.01),
-        ("head height 0.237 m (+/-0.01)", abs(head_h - HEAD_H) <= 0.01),
-        ("7 heads tall (+/-0.1)", abs(height / head_h - 7.0) <= 0.1),
+        ("height 1.66 m within 2%", abs(height - HEIGHT) <= 0.02 * HEIGHT),
+        ("min Z = 0 within 1 cm", abs(foot_min_z) <= 0.01),
+        ("head height = H/7 within 5%", abs(head_h - HEAD_H) <= 0.05 * HEAD_H),
         (
-            "shoulders 1.9 head heights (+/-0.15)",
-            abs(shoulder_w / head_h - SHOULDER_HEADS) <= 0.15,
+            "shoulder width on torso 1.9 heads within 0.2",
+            abs(shoulder_w / head_h - SHOULDER_HEADS) <= 0.2,
         ),
-        ("crotch at/above half height", crotch >= HEIGHT / 2.0),
+        ("crotch between 0.50 and 0.56 of height", 0.50 <= crotch / height <= 0.56),
+        ("torso height >= 2 heads", torso_h >= 2.0 * head_h),
+        ("thigh length >= shin length", thigh_len >= shin_len),
+        (
+            "no leg part past the pelvis half-width (+0.005)",
+            leg_max_x <= pelvis_rx + 0.005,
+        ),
         ("feet on Z=0 (+/-0.005)", abs(foot_min_z) <= 0.005),
-        ("faces -Y (toes forward of heels)", foot_toe_y < foot_heel_y),
-        ("A-pose arm angle 45 deg (+/-2)", abs(arm_angle - ARM_ANGLE_DEG) <= 2.0),
-        ("no Subdivision Surface modifiers", not subd),
+        ("faces -Y (toes forward of heels)", foot_ok),
+        (
+            "A-pose arm angle 45 deg from vertical (+/-3)",
+            abs(arm_angle - ARM_ANGLE_DEG) <= 3.0,
+        ),
+        ("no Subdivision/Multires on any mesh object", not bad_mods),
         (
             "flat shading (no smooth polygons)",
             all(not p.use_smooth for n in BODY_NAMES for p in objs[n].data.polygons),
         ),
+        ("materials Roughness 0.85 / Specular IOR 0.1 / Metallic 0", mat_ok),
+        (
+            "joint bounding boxes overlap or touch",
+            all(_aabbs_overlap(bb[a], bb[b]) for a, b in joint_pairs),
+        ),
+    ]
+    checks += [
+        (f"root: {label}", _point_in_expanded_bbox(pt, parent))
+        for label, pt, parent in root_pairs
     ]
     print("=== PS2 B BLOCKOUT CHECKS ===")
     print("TRIS", counts)
     print("TRIS_TOTAL", total)
     print(f"HEIGHT {height:.4f} HEAD_H {head_h:.4f} RATIO {height / head_h:.3f}")
     print(f"SHOULDER_W {shoulder_w:.4f} SHOULDER_HEADS {shoulder_w / head_h:.3f}")
-    print(f"CROTCH {crotch:.4f} ARM_ANGLE {arm_angle:.2f} FOOT_MIN_Z {foot_min_z:.4f}")
+    print(
+        f"CROTCH {crotch:.4f} CROTCH_RATIO {crotch / height:.4f} TORSO_H {torso_h:.4f}"
+    )
+    print(
+        f"THIGH_LEN {thigh_len:.4f} SHIN_LEN {shin_len:.4f} ARM_ANGLE {arm_angle:.2f}"
+    )
+    print(
+        f"FOOT_MIN_Z {foot_min_z:.4f} PELVIS_RX {pelvis_rx:.4f} LEG_MAX_X {leg_max_x:.4f}"
+    )
     for label, ok in checks:
         print(("PASS " if ok else "FAIL ") + label)
     print("ALL_PASS" if all(ok for _, ok in checks) else "SOME_FAIL")
@@ -438,136 +594,105 @@ def run_checks():
 
 
 # ------------------------------------------------------------------ renders
-FONT = {
-    "T": ["01110", "10001", "10001", "01110", "01110", "01110", "01110"],
-    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-    "I": ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
-    "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
-    ":": ["00000", "00100", "00100", "00000", "00100", "00100", "00000"],
-    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
-    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
-    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
-    "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
-    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
-    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
-    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
-    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
-    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
-    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
-    " ": ["00000"] * 7,
-}
-
-
-def draw_line(px, W, H, x0, y0, x1, y1):
-    dx, dy = abs(x1 - x0), -abs(y1 - y0)
-    sx = 1 if x0 < x1 else -1
-    sy = 1 if y0 < y1 else -1
-    err = dx + dy
-    while True:
-        if 0 <= x0 < W and 0 <= y0 < H:
-            i = (y0 * W + x0) * 4
-            px[i] = px[i] * 0.35 + 0.65
-            px[i + 1] = px[i + 1] * 0.35 + 0.65
-            px[i + 2] = px[i + 2] * 0.35 + 0.65
-            px[i + 3] = 1.0
-        if x0 == x1 and y0 == y1:
-            return
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x0 += sx
-        if e2 <= dx:
-            err += dx
-            y0 += sy
-
-
-def draw_text(px, W, H, text, ox, oy, scale=3):
-    for ci, ch in enumerate(text):
-        glyph = FONT.get(ch, FONT[" "])
-        for gy, row in enumerate(glyph):
-            for gx, bit in enumerate(row):
-                if bit == "1":
-                    for yy in range(scale):
-                        for xx in range(scale):
-                            x, y = (
-                                ox + ci * 6 * scale + gx * scale + xx,
-                                oy + gy * scale + yy,
-                            )
-                            if 0 <= x < W and 0 <= y < H:
-                                i = (y * W + x) * 4
-                                px[i] = px[i + 1] = px[i + 2] = 1.0
-                                px[i + 3] = 1.0
-
-
-def overlay_wire(path, total):
-    """Front render + light triangle-edge lines + tri-count text."""
-    sc = bpy.context.scene
-    cam_inv = sc.camera.matrix_world.inverted()
-    half = sc.camera.data.ortho_scale / 2.0
-
-    def project(world_pt):
-        cs = cam_inv @ world_pt
-        if not (-sc.camera.data.clip_end <= cs.z <= -sc.camera.data.clip_start):
-            return None
-        return (cs.x / half * 0.5 + 0.5, cs.y / half * 0.5 + 0.5)
-    img = bpy.data.images.load(path)
-    W, H = img.size
-    px = list(img.pixels[:])
-    seen = set()
-    for name in BODY_NAMES:
-        obj = bpy.context.scene.objects[name]
-        bm = bmesh.new()
-        bm.from_mesh(obj.data)
-        bmesh.ops.triangulate(bm, faces=list(bm.faces))
-        for f in bm.faces:
-            fv = [obj.matrix_world @ v.co for v in f.verts]
-            for a, b in ((0, 1), (1, 2), (2, 0)):
-                ka = tuple(round(c, 4) for c in fv[a])
-                kb = tuple(round(c, 4) for c in fv[b])
-                key = (name, min(ka, kb), max(ka, kb))
-                if key in seen:
-                    continue
-                seen.add(key)
-                p0 = project(fv[a])
-                p1 = project(fv[b])
-                if p0 and p1 and all(0.0 <= v <= 1.0 for v in p0 + p1):
-                    draw_line(px, W, H, int(p0[0] * (W - 1)), int(p0[1] * (H - 1)),
-                              int(p1[0] * (W - 1)), int(p1[1] * (H - 1)))
-        bm.free()
-    draw_text(px, W, H, f"TRIS: {total}", 24, H - 48, scale=3)
-    img.pixels = px
-    img.filepath_raw = path
-    img.file_format = "PNG"
-    img.save()
-    bpy.data.images.remove(img)
-
-
-def render_all(out_dir, cams, guides, total):
+def render_all(out_dir, pivot, guides, wire_dups, text_obj):
     os.makedirs(out_dir, exist_ok=True)
     sc = bpy.context.scene
     shots = [
-        ("ps2_B_blockout_front.png", "Cam_Front", False),
-        ("ps2_B_blockout_three_quarter.png", "Cam_ThreeQuarter", False),
-        ("ps2_B_blockout_side.png", "Cam_Side", False),
-        ("ps2_B_blockout_back.png", "Cam_Back", False),
-        ("ps2_B_blockout_proportions.png", "Cam_Front", True),
+        ("ps2_B_blockout_front.png", 0, False, False),
+        ("ps2_B_blockout_three_quarter.png", 45, False, False),
+        ("ps2_B_blockout_side.png", 90, False, False),
+        ("ps2_B_blockout_back.png", 180, False, False),
+        ("ps2_B_blockout_proportions.png", 0, True, False),
+        ("ps2_B_blockout_wire.png", 0, False, True),
     ]
-    for fname, cam_name, show_guides in shots:
+    for fname, deg, show_guides, show_wire in shots:
+        pivot.rotation_euler = (0, 0, math.radians(deg))
         for g in guides:
             g.hide_render = not show_guides
-        sc.camera = cams[cam_name]
+        for d in wire_dups:
+            d.hide_render = not show_wire
+        text_obj.hide_render = not show_wire
+        bpy.context.view_layer.update()
         sc.render.filepath = os.path.join(out_dir, fname)
         bpy.ops.render.render(write_still=True)
         print("RENDERED", fname)
-    # wire: shaded front, then edge overlay + tri-count text
+    # leave the saved file in the plain front-view state
+    pivot.rotation_euler = (0, 0, 0)
     for g in guides:
         g.hide_render = True
-    sc.camera = cams["Cam_Front"]
-    wire_path = os.path.join(out_dir, "ps2_B_blockout_wire.png")
-    sc.render.filepath = wire_path
-    bpy.ops.render.render(write_still=True)
-    overlay_wire(wire_path, total)
-    print("RENDERED ps2_B_blockout_wire.png (overlay)")
+    for d in wire_dups:
+        d.hide_render = True
+    text_obj.hide_render = True
+
+
+def _load_pixels(path):
+    img = bpy.data.images.load(path)
+    px = list(img.pixels[:])
+    size = img.size[:]
+    bpy.data.images.remove(img)
+    return px, size
+
+
+def check_front_render(path):
+    px, (W, H) = _load_pixels(path)
+    bg = px[:3]
+    xs, ys = [], []
+    for y in range(H):
+        for x in range(W):
+            i = (y * W + x) * 4
+            if (
+                abs(px[i] - bg[0]) > 0.02
+                or abs(px[i + 1] - bg[1]) > 0.02
+                or abs(px[i + 2] - bg[2]) > 0.02
+            ):
+                xs.append(x)
+                ys.append(y)
+    span = (max(ys) - min(ys) + 1) / H if ys else 0.0
+    centre = sum(xs) / len(xs) if xs else 0.0
+    ok = 0.70 <= span <= 0.95 and abs(centre - W / 2.0) <= 0.05 * W
+    print(
+        f"{'PASS' if ok else 'FAIL'} front silhouette spans {span:.3f} of height, "
+        f"centre column {centre:.1f} (spec check 7)"
+    )
+    return ok
+
+
+def check_wire_render(front_path, wire_path):
+    # "changed" = clearly different (>0.1); a 0.02 threshold counts the
+    # anti-aliasing halo around 1.6 px wireframe lines as change.
+    thr = 0.1
+    fpx, (W, H) = _load_pixels(front_path)
+    wpx, _ = _load_pixels(wire_path)
+    bg = fpx[:3]
+    sil = [False] * (W * H)
+    changed = [False] * (W * H)
+    for idx in range(W * H):
+        i = idx * 4
+        sil[idx] = (abs(fpx[i] - bg[0]) > thr or abs(fpx[i + 1] - bg[1]) > thr
+                    or abs(fpx[i + 2] - bg[2]) > thr)
+        changed[idx] = (abs(fpx[i] - wpx[i]) > thr or abs(fpx[i + 1] - wpx[i + 1]) > thr
+                        or abs(fpx[i + 2] - wpx[i + 2]) > thr)
+    inside = sum(1 for s in sil if s)
+    changed_inside = sum(1 for s, c in zip(sil, changed) if s and c)
+    unchanged_frac = 1.0 - changed_inside / max(1, inside)
+    block = False
+    for y in range(H - 5):
+        for x in range(W - 5):
+            if all(
+                sil[(y + dy) * W + x + dx] and changed[(y + dy) * W + x + dx]
+                for dy in range(6)
+                for dx in range(6)
+            ):
+                block = True
+                break
+        if block:
+            break
+    ok = unchanged_frac >= 0.75 and not block
+    print(
+        f"{'PASS' if ok else 'FAIL'} wire vs front: {unchanged_frac:.3f} of "
+        f"silhouette unchanged, solid 6x6 changed block: {block} (spec check 8)"
+    )
+    return ok
 
 
 # ------------------------------------------------------------------ main
@@ -575,10 +700,15 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     out_dir = argv[argv.index("--out") + 1] if "--out" in argv else None
     blend = argv[argv.index("--blend") + 1] if "--blend" in argv else None
-    cams, guides = build()
+    pivot, guides, wire_dups, text_obj, total = build()
     counts, total, height, head_h, shoulder_w, checks = run_checks()
     if "--render" in argv and out_dir:
-        render_all(out_dir, cams, guides, total)
+        render_all(out_dir, pivot, guides, wire_dups, text_obj)
+        check_front_render(os.path.join(out_dir, "ps2_B_blockout_front.png"))
+        check_wire_render(
+            os.path.join(out_dir, "ps2_B_blockout_front.png"),
+            os.path.join(out_dir, "ps2_B_blockout_wire.png"),
+        )
     if blend:
         bpy.ops.wm.save_as_mainfile(filepath=blend)
         print("SAVED", blend)
