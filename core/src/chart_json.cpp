@@ -436,6 +436,18 @@ Result<Chart, ChartError> parseChartImpl(std::string_view jsonText) {
   return Result<Chart, ChartError>::ok(std::move(chart));
 }
 
+bool isValidUtf8(const std::string& text) {
+  try {
+    const Json value = text;
+    (void)value.dump();
+    return true;
+  } catch (const Json::exception&) {
+    return false;
+  } catch (...) {
+    return false;
+  }
+}
+
 }  // namespace
 
 Result<Chart, ChartError> parseChart(std::string_view json) {
@@ -488,7 +500,7 @@ std::string serializeChart(const Chart& chart) {
       notes.push_back(std::move(entry));
     }
     root["notes"] = std::move(notes);
-    return root.dump(2);
+    return root.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
   } catch (...) {
     return std::string{};
   }
@@ -518,6 +530,18 @@ Result<Chart, ChartError> loadChartFile(const std::filesystem::path& path) {
 
 Result<bool, ChartError> saveChartFile(const std::filesystem::path& path, const Chart& chart) {
   try {
+    const std::pair<std::string_view, const std::string*> stringFields[] = {
+        {"title", &chart.title},
+        {"artist", &chart.artist},
+        {"author", &chart.author},
+        {"audioFile", &chart.audioFile},
+    };
+    for (const auto& [fieldName, fieldValue] : stringFields) {
+      if (!isValidUtf8(*fieldValue)) {
+        return Result<bool, ChartError>::err(ChartError{
+            ChartErrorCode::InvalidValue, std::string{fieldName} + " is not valid UTF-8"});
+      }
+    }
     const std::string contents = serializeChart(chart);
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output) {
