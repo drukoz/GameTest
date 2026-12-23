@@ -35,7 +35,10 @@ three 1080 gameplay screens side by side, labelled A, B, C.
   timeline (matching gameplay) with the waveform running down the left
   side and tool cards on the right; C is memory-card style — a left menu
   strip (CHART / AUDIO / TOOLS / HELP) with block cards for transport,
-  waveform, lanes, import, tools and help.
+  waveform, lanes, import, tools and help. All three editors show a
+  beat/measure grid (thin 1/8 beat lines, heavier measure lines labelled
+  1, 2, 3, 4), a scrub track with a handle at 1:23, and a playhead line
+  at 1:23 across the lanes.
 
 ## Palettes
 
@@ -65,7 +68,7 @@ three 1080 gameplay screens side by side, labelled A, B, C.
 | Role | Hex |
 |---|---|
 | Background gradient | `#0A1F4D` → `#06102E` |
-| Translucent panel | `#1E3C8C` (drawn solid over the gradient), outline `#7FB2FF` |
+| Translucent panel | `#1E3C8C` at alpha 165/255 (65%), composited over the gradient and soft glow shapes, outline `#7FB2FF` |
 | Accent | `#60A5FA` |
 | Lane Left / Down / Up / Right | `#4ADE80` / `#F472B6` / `#FDE047` / `#60A5FA` |
 | Highlight | `#FFEA00` |
@@ -89,7 +92,8 @@ typefaces (not a simulated pixel font).
 - Gameplay: all six judgements (Marvelous / Perfect / Great / Good / Boo /
   Miss), combo, life gauge (82%), score, song info (`NEON DRIVE — KIRA
   VOLT`, HARD ★8, 128 BPM), tap notes plus one hold note per lane set
-  (single head on the hold body), arrow/WASD key hints, "scroll up to
+  (single head on the hold body, body about 60% of the arrow's width and
+  centred under the head), arrow/WASD key hints, "scroll up to
   receptors".
 - Editors: waveform, beat/measure grid, snap selector `1/4 1/8 1/12 1/16`
   (1/8 selected), BPM (128) and offset (+0.120s) fields, play / pause /
@@ -100,6 +104,10 @@ typefaces (not a simulated pixel font).
 
 Every render goes through a text-bbox check: each text's
 `ImageDraw.textbbox` must sit inside its panel and must not overlap any
-other text box, or the render fails. All 12 screens passed this check
-(1080 and 720 gameplay, editors, arrow sheets), and all PNG dimensions
-were verified programmatically.
+other text box, or the render fails. A glyph check also fails the render
+when a non-ASCII character (e.g. the arrow keys) renders as the font's
+missing-glyph placeholder — so C's key hints use DejaVu Bold, which has
+real arrow glyphs, instead of the pixel fonts. All 12 screens passed both
+checks (1080 and 720 gameplay, editors, arrow sheets), and all PNG
+dimensions were verified programmatically. C's gameplay and editor screens
+carry a CRT scanline overlay over the whole frame, panels included.
