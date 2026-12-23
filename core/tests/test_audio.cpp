@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,6 +55,18 @@ void writeSineWav(const std::filesystem::path& path) {
   REQUIRE(drwav_init_file_write(&wav, filename.c_str(), &format, nullptr) != 0);
   const drwav_uint64 written = drwav_write_pcm_frames(&wav, kFrameCount, samples.data());
   REQUIRE(written == static_cast<drwav_uint64>(kFrameCount));
+  drwav_uninit(&wav);
+}
+
+void writeSilentWav(const std::filesystem::path& path, std::uint32_t sampleRate,
+                    std::uint64_t frameCount) {
+  const std::vector<drwav_int16> samples(static_cast<std::size_t>(frameCount), 0);
+  const drwav_data_format format{drwav_container_riff, DR_WAVE_FORMAT_PCM, 1, sampleRate, 16};
+  drwav wav{};
+  const std::string filename = path.string();
+  REQUIRE(drwav_init_file_write(&wav, filename.c_str(), &format, nullptr) != 0);
+  const drwav_uint64 written = drwav_write_pcm_frames(&wav, frameCount, samples.data());
+  REQUIRE(written == frameCount);
   drwav_uninit(&wav);
 }
 
@@ -196,4 +209,58 @@ TEST_CASE("decodeAudioFile decodes an Ogg Vorbis fixture") {
 
 TEST_CASE("decodeAudioFile decodes a FLAC fixture") {
   checkFixture("tone_440.flac", ddr::AudioFormat::Flac);
+}
+
+TEST_CASE("decodeAudioFile rejects an empty file") {
+  const TempFile temp(uniqueTempPath("ddr_audio_empty", ".wav"));
+  {
+    std::ofstream output(temp.path, std::ios::binary);
+    REQUIRE(output);
+  }
+  checkError(ddr::decodeAudioFile(temp.path), ddr::AudioErrorCode::UnsupportedFormat);
+}
+
+TEST_CASE("decodeAudioFile rejects audio longer than 20 minutes") {
+  const TempFile temp(uniqueTempPath("ddr_audio_too_long", ".wav"));
+  constexpr std::uint32_t sampleRate = 8000;
+  writeSilentWav(temp.path, sampleRate,
+                 static_cast<std::uint64_t>(sampleRate) * 1201ULL);
+  checkError(ddr::decodeAudioFile(temp.path), ddr::AudioErrorCode::TooLong);
+}
+
+TEST_CASE("decodeAudioMemory detects MP3 from a frame sync without an ID3 tag") {
+  const std::vector<std::uint8_t> bytes = readFileBytes(fixturePath("tone_440.mp3"));
+  REQUIRE(bytes.size() > 10);
+  REQUIRE(bytes[0] == static_cast<std::uint8_t>('I'));
+  REQUIRE(bytes[1] == static_cast<std::uint8_t>('D'));
+  REQUIRE(bytes[2] == static_cast<std::uint8_t>('3'));
+  const std::size_t id3Size =
+      (static_cast<std::size_t>(bytes[6] & 0x7F) << 21) |
+      (static_cast<std::size_t>(bytes[7] & 0x7F) << 14) |
+      (static_cast<std::size_t>(bytes[8] & 0x7F) << 7) |
+      static_cast<std::size_t>(bytes[9] & 0x7F);
+  std::size_t offset = 10 + id3Size;
+  if ((bytes[5] & 0x10) != 0) {
+    offset += 10;
+  }
+  REQUIRE(offset + 2 <= bytes.size());
+  REQUIRE(bytes[offset] == 0xFF);
+  REQUIRE((bytes[offset + 1] & 0xE0) == 0xE0);
+
+  const ddr::Result<ddr::DecodedAudio, ddr::AudioError> result =
+      ddr::decodeAudioMemory(std::span<const std::uint8_t>(bytes.data() + offset, bytes.size() - offset));
+  REQUIRE(result.hasValue());
+  CHECK(result.value()->format == ddr::AudioFormat::Mp3);
+  CHECK(result.value()->pcm.sampleRate == kSampleRate);
+  CHECK(result.value()->pcm.channels == 2);
+  CHECK(result.value()->pcm.frameCount() > 0);
+}
+
+TEST_CASE("decodeAudioMemory rejects truncated MP3, FLAC and Ogg fixtures") {
+  for (const char* name : {"tone_440.mp3", "tone_440.flac", "tone_440.ogg"}) {
+    const std::vector<std::uint8_t> bytes = readFileBytes(fixturePath(name));
+    REQUIRE(bytes.size() > 12);
+    checkError(ddr::decodeAudioMemory(std::span<const std::uint8_t>(bytes.data(), 12)),
+               ddr::AudioErrorCode::Corrupt);
+  }
 }
