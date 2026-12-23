@@ -12,7 +12,18 @@ H = 1.85
 HEAD = H / 7.0  # 0.2642857 m, top of head to chin
 
 STORAGE_DIR = "/Volumes/Storage/paperclip-3d/blender/"
-OUT_DIR = "/opt/orchestrator-runner/data/scratch/92418af7-ea6a-46c5-8889-98789e1a5880/T-20/.orch/out/"
+# Output setting (step 2 edits this block only): renders and the .blend
+# go to STORAGE_DIR, plus LOCAL_OUT_DIR when set to a different folder.
+# Set LOCAL_OUT_DIR = "" to render only to STORAGE_DIR.
+LOCAL_OUT_DIR = "/opt/orchestrator-runner/data/scratch/92418af7-ea6a-46c5-8889-98789e1a5880/T-20/.orch/out/"
+
+
+def output_dirs():
+    dirs = [STORAGE_DIR]
+    if LOCAL_OUT_DIR and LOCAL_OUT_DIR != STORAGE_DIR:
+        dirs.append(LOCAL_OUT_DIR)
+    return dirs
+
 
 BODY_NAMES = [
     "Head",
@@ -179,9 +190,7 @@ def make_loft(name, specs, sides, offset, material, start, direction):
     rings = [
         ellipse_ring(rx, ry, sides, offset, cx, cy, t) for (t, rx, ry, cx, cy) in specs
     ]
-    mesh = bpy.data.meshes.new(name + "_tmp")
     bm = bmesh.new()
-    bm.from_mesh(mesh)
     extrude_rings(bm, rings)
     return finish_mesh(name, bm, material, start, direction)
 
@@ -190,12 +199,10 @@ def make_hand(name, material, start, direction):
     # Mitten block: tapered rectangular loft + one thumb wedge (inner side).
     rings = [
         rect_ring(0.045, 0.035, 0.0, 0.0, 0.0),
-        rect_ring(0.048, 0.036, 0.0, 0.0, 0.08),
-        rect_ring(0.038, 0.030, 0.0, 0.0, 0.16),
+        rect_ring(0.048, 0.036, 0.0, 0.0, 0.095),
+        rect_ring(0.038, 0.030, 0.0, 0.0, 0.19),
     ]
-    mesh = bpy.data.meshes.new(name + "_tmp")
     bm = bmesh.new()
-    bm.from_mesh(mesh)
     extrude_rings(bm, rings)
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
 
@@ -293,42 +300,49 @@ def build_character(m_skin, m_body, m_feet):
         (0.0, 0.0, chin),
         (0.0, 0.0, 1.0),
     )
-    # Neck: 6-sided.
+    # Neck: 6-sided, from Z 1.48 up into the head (chin 1.5857). The
+    # torso top (1.53) leaves ~5.6 cm of neck visible below the chin.
     make_loft(
         "Neck",
         [
             (0.0, 0.056, 0.050, 0.0, 0.0),
-            (0.065, 0.052, 0.048, 0.0, 0.0),
-            (0.13, 0.050, 0.046, 0.0, 0.0),
+            (0.08, 0.052, 0.048, 0.0, 0.0),
+            (0.16, 0.050, 0.046, 0.0, 0.0),
         ],
         6,
         math.pi / 6.0,
         m_skin,
-        (0.0, 0.0, 1.50),
+        (0.0, 0.0, 1.48),
         (0.0, 0.0, 1.0),
     )
-    # Torso: 8-sided V-taper loft hips -> waist -> chest -> broad shoulders
-    # (shoulder ring 0.49 m wide, so the upper-arm bboxes overlap it).
+    # Torso: 8-sided V-taper loft, pelvis Z 0.92 (crotch, half height)
+    # -> waist Z 1.10-1.15 -> chest Z 1.32 (guide line 2) -> shoulder
+    # ring Z 1.47 -> top Z 1.53. Pelvis 0.356 m wide = 1.35 head
+    # heights, well narrower than the 0.50 m shoulder ring.
     make_loft(
         "Torso",
         [
-            (0.0, 0.165, 0.115, 0.0, 0.0),
-            (0.12, 0.135, 0.100, 0.0, 0.0),
-            (0.24, 0.175, 0.115, 0.0, 0.0),
-            (0.34, 0.250, 0.115, 0.0, 0.0),
-            (0.40, 0.210, 0.100, 0.0, 0.0),
+            (0.0, 0.178, 0.115, 0.0, 0.0),  # pelvis Z 0.92
+            (0.18, 0.135, 0.100, 0.0, 0.0),  # waist Z 1.10
+            (0.23, 0.140, 0.102, 0.0, 0.0),  # waist Z 1.15
+            (0.40, 0.190, 0.115, 0.0, 0.0),  # chest Z 1.32
+            (0.55, 0.250, 0.115, 0.0, 0.0),  # shoulder Z 1.47
+            (0.61, 0.210, 0.100, 0.0, 0.0),  # top Z 1.53
         ],
         8,
         0.0,  # axis-aligned rings: max X = rx, so shoulder bboxes overlap
         m_body,
-        (0.0, 0.0, 1.18),
+        (0.0, 0.0, 0.92),
         (0.0, 0.0, 1.0),
     )
     arm_dir = {}
     for side, sign in (("L", 1.0), ("R", -1.0)):
         d = Vector((sign * 0.707, -0.07, -0.707)).normalized()
         arm_dir[side] = d
-        shoulder = Vector((sign * 0.29, 0.0, 1.52))
+        # Shoulder joint Z 1.48. Segment lengths upper 0.32 + forearm
+        # 0.28 + hand 0.19 = 0.79 m shoulder-to-fingertip, so a
+        # straight-hanging arm reaches Z 0.69, mid-thigh.
+        shoulder = Vector((sign * 0.29, 0.0, 1.48))
         make_loft(
             "UpperArm." + side,
             [
@@ -347,8 +361,8 @@ def build_character(m_skin, m_body, m_feet):
             "Forearm." + side,
             [
                 (0.0, 0.058, 0.054, 0.0, 0.0),
-                (0.15, 0.062, 0.058, 0.0, 0.0),  # chunky, ready for gauntlets
-                (0.30, 0.050, 0.047, 0.0, 0.0),
+                (0.14, 0.062, 0.058, 0.0, 0.0),  # chunky, ready for gauntlets
+                (0.28, 0.050, 0.047, 0.0, 0.0),
             ],
             8,
             math.pi / 8.0,
@@ -356,17 +370,20 @@ def build_character(m_skin, m_body, m_feet):
             tuple(elbow),
             tuple(d),
         )
-        wrist = elbow + d * 0.28
+        wrist = elbow + d * 0.26
         make_hand("Hand." + side, m_skin, tuple(wrist), tuple(d))
     for side, sign in (("L", 1.0), ("R", -1.0)):
-        hip = Vector((sign * 0.09, 0.0, 1.22))
+        # Hip Z 0.98, inside the pelvis (torso bottom Z 0.92, pelvis
+        # rx 0.178); thigh top outer X 0.171 < 0.178, so no boxy
+        # overhang. Knee axis Z ~0.48, ankle axis Z ~0.08.
+        hip = Vector((sign * 0.09, 0.0, 0.98))
         thigh_dir = Vector((sign * 0.04, 0.0, -1.0)).normalized()
         make_loft(
             "Thigh." + side,
             [
-                (0.0, 0.095, 0.085, 0.0, 0.0),
-                (0.20, 0.088, 0.080, 0.0, 0.0),
-                (0.42, 0.065, 0.060, 0.0, 0.0),
+                (0.0, 0.088, 0.080, 0.0, 0.0),
+                (0.25, 0.082, 0.075, 0.0, 0.0),
+                (0.50, 0.068, 0.062, 0.0, 0.0),
             ],
             8,
             math.pi / 8.0,
@@ -374,14 +391,16 @@ def build_character(m_skin, m_body, m_feet):
             tuple(hip),
             tuple(thigh_dir),
         )
-        knee = hip + thigh_dir * 0.36  # overlap thigh end (0.42)
+        knee = hip + thigh_dir * 0.44  # overlap thigh end (0.50)
         shin_dir = Vector((sign * 0.02, 0.0, -1.0)).normalized()
+        # Shin top ring (0.075 x 0.070) is larger than the thigh end
+        # ring (0.068 x 0.062), so the knee shows no sawtooth.
         make_loft(
             "Shin." + side,
             [
-                (0.0, 0.062, 0.058, 0.0, 0.0),
-                (0.35, 0.070, 0.065, 0.0, 0.0),  # calf bulge
-                (0.78, 0.048, 0.045, 0.0, 0.0),
+                (0.0, 0.075, 0.070, 0.0, 0.0),
+                (0.22, 0.072, 0.066, 0.0, 0.0),  # calf bulge
+                (0.46, 0.048, 0.045, 0.0, 0.0),
             ],
             6,
             math.pi / 6.0,
@@ -389,7 +408,7 @@ def build_character(m_skin, m_body, m_feet):
             tuple(knee),
             tuple(shin_dir),
         )
-        ankle = knee + shin_dir * 0.76
+        ankle = knee + shin_dir * 0.44
         # Foot: 8-sided loft along -Y from heel to toe, flat on Z=0.
         make_loft(
             "Foot." + side,
@@ -605,13 +624,47 @@ def run_checks(total_tris):
             "FOOT %s minY %.4f centreY %.4f (toe forward: minY<centreY=%s)"
             % (side, a.y, (a.y + b.y) / 2.0, a.y < (a.y + b.y) / 2.0)
         )
-    # Fingertips vs mid-thigh.
+    # Torso-to-leg split: crotch Z = bottom of the torso.
+    torso_lo, torso_hi = world_bbox(bpy.data.objects["Torso"])
+    print(
+        "CROTCH_Z %.4f (need 0.88-0.97) PASS=%s"
+        % (torso_lo.z, 0.88 <= torso_lo.z <= 0.97)
+    )
+    # Visible neck: chin Z (Head bbox bottom) minus torso top Z.
+    head_lo, _head_hi = world_bbox(bpy.data.objects["Head"])
+    visible_neck = head_lo.z - torso_hi.z
+    print(
+        "VISIBLE_NECK %.4f (need >= 0.04) chinZ %.4f torsoTopZ %.4f PASS=%s"
+        % (visible_neck, head_lo.z, torso_hi.z, visible_neck >= 0.04)
+    )
+
+    # Arm length: shoulder Z minus the sum of the segment lengths
+    # (measured from each part's local Z extent) vs mid-thigh Z.
+    def axis_len(obj):
+        zs = [v.co.z for v in obj.data.vertices]
+        return max(zs) - min(zs)
+
     for side in ("L", "R"):
-        ha_, hb_ = world_bbox(bpy.data.objects["Hand." + side])
+        shoulder_z = bpy.data.objects["UpperArm." + side].matrix_world.translation.z
+        arm_len = (
+            axis_len(bpy.data.objects["UpperArm." + side])
+            + axis_len(bpy.data.objects["Forearm." + side])
+            + axis_len(bpy.data.objects["Hand." + side])
+        )
         ta, tb = world_bbox(bpy.data.objects["Thigh." + side])
+        mid_thigh_z = (ta.z + tb.z) / 2.0
+        reach_z = shoulder_z - arm_len
         print(
-            "FINGERTIP %s handZ %.3f..%.3f thighMidZ %.3f"
-            % (side, ha_.z, hb_.z, (ta.z + tb.z) / 2.0)
+            "ARM_LENGTH %s shoulderZ %.3f total %.3f reachZ %.3f midThighZ %.3f diff %.4f (need <= 0.05) PASS=%s"
+            % (
+                side,
+                shoulder_z,
+                arm_len,
+                reach_z,
+                mid_thigh_z,
+                abs(reach_z - mid_thigh_z),
+                abs(reach_z - mid_thigh_z) <= 0.05,
+            )
         )
     for mat_name in ("M_Skin", "M_Body", "M_Feet"):
         mat = bpy.data.materials[mat_name]
@@ -658,7 +711,7 @@ def main():
         ("ps2_C_blockout_proportions.png", 0.0, True, False),
         ("ps2_C_blockout_wire.png", 0.0, False, True),
     ]
-    for out_dir in (STORAGE_DIR, OUT_DIR):
+    for out_dir in output_dirs():
         for filename, angle, show_g, show_w in views:
             try:
                 render_one(
@@ -676,14 +729,13 @@ def main():
             except Exception as exc:
                 print("RENDER FAILED %s%s : %s" % (out_dir, filename, exc))
     # Clean front-view state for the saved file.
-    render_one_state = None
     pivot.rotation_euler = (0.0, 0.0, 0.0)
     for g in guides:
         g.hide_render = True
     for d in wire_dups:
         d.hide_render = True
     tri_text.hide_render = True
-    for out_dir in (STORAGE_DIR, OUT_DIR):
+    for out_dir in output_dirs():
         try:
             bpy.ops.wm.save_as_mainfile(filepath=out_dir + "ps2_C_blockout.blend")
             print("SAVED %sps2_C_blockout.blend" % out_dir)
