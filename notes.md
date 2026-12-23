@@ -1,4 +1,4 @@
-# PS2-era DDR dancer style options — rework round 1
+# PS2-era DDR dancer style options — rework round 2
 
 Three A-pose dancer mockups built procedurally in Blender 5.3 (EEVEE renders,
 flat grey world background, one sun, 40 mm camera at chest height, same
@@ -19,13 +19,20 @@ with nearest-neighbour filtering, for inspection.
   forward brim, mitten hands with thumbs, knee spheres.
 - Hand-painted atlas: every 32 px cell used (64/64), per-part UV islands,
   64×64 face slot (eyes/brows/nose/mouth), fold/zipper/jeans detail.
+- Round 2: cap and brim rebuilt as clean primitives (r 0.15 cap, forward brim
+  box) with UVs mapped to the interior of the red cap/brim cells; face features
+  moved down so eyes sit at mid-head with nose and mouth below.
 
 ## Option B — "Chibi pop idol"
-- **1,520 triangles**, 128×128 atlas.
-- Super-deformed: head is ~31% of total height (1.26 m tall). Bright saturated
+- **1,576 triangles**, 128×128 atlas.
+- Super-deformed: head is ~31% of total height (1.31 m tall). Bright saturated
   flat colours, hard two-tone shading painted into the atlas (vertex-colour
-  style), pink jacket with star print, striped skirt, purple hair shell with
-  fringe, mitten hands with thumbs, knee spheres.
+  style), cyan jacket, yellow striped skirt, pink hair shell with fringe and
+  twin tails reaching the nape, mitten hands with thumbs, knee spheres.
+- Round 2: every part re-UVed to its own atlas cell with symmetric left/right
+  shading (no light/dark split down the middle), twin tails restored, hair
+  extended to the nape, knee spheres shrunk so each leg reads as one tapered
+  shape.
 
 ## Option C — "Realistic club dancer"
 - **3,640 triangles**, 256×256 atlas.
@@ -61,5 +68,8 @@ volumetric, so silhouettes read as one character.
 ## Files per option
 `dancer_X.blend`, `dancer_X.fbx` (FBX 7400), `dancer_X_atlas.png`,
 `dancer_X_front.png`, `_three_quarter.png`, `_side.png`, `_back.png`,
-`_wire.png` (Freestyle edges over the shaded front, tri count in corner),
-`_atlas_preview.png`. Plus `options_ABC.png` (3072×1024 comparison sheet).
+`_wire.png` (black Wireframe-modifier duplicate, thickness 0.003, drawn over
+the shaded front — every mesh edge, since Freestyle was removed in Blender
+5.3; tri count in corner), `_atlas_preview.png`. Plus `options_ABC.png`
+(3072×1024 comparison sheet: front views shrunk to 90% with A/B/C labels in
+the grey band above each figure).
