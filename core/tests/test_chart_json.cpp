@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -271,4 +272,33 @@ TEST_CASE("loadChartFile propagates parse errors from file contents") {
   REQUIRE(loaded.error() != nullptr);
   CHECK(loaded.error()->code == ddr::ChartErrorCode::InvalidJson);
   std::filesystem::remove(path);
+}
+
+TEST_CASE("saveChartFile rejects invalid UTF-8 title and leaves existing file untouched") {
+  const std::filesystem::path path =
+      std::filesystem::temp_directory_path() / "ddr_chart_json_bad_utf8.ddrchart";
+  {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output << "pre-existing contents";
+  }
+  ddr::Chart chart = sampleChart();
+  chart.title = "Bad \xff\xfe title";
+  const ddr::Result<bool, ddr::ChartError> saved = ddr::saveChartFile(path, chart);
+  REQUIRE_FALSE(saved.hasValue());
+  REQUIRE(saved.error() != nullptr);
+  CHECK(saved.error()->code == ddr::ChartErrorCode::InvalidValue);
+  CHECK(saved.error()->message.find("title") != std::string::npos);
+  std::ifstream input(path, std::ios::binary);
+  const std::string contents{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+  CHECK(contents == "pre-existing contents");
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("serializeChart replaces invalid UTF-8 and stays parseable") {
+  ddr::Chart chart = sampleChart();
+  chart.title = "Bad \xff\xfe title";
+  const std::string serialized = ddr::serializeChart(chart);
+  CHECK_FALSE(serialized.empty());
+  const ddr::Result<ddr::Chart, ddr::ChartError> parsed = ddr::parseChart(serialized);
+  REQUIRE(parsed.hasValue());
 }
