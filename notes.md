@@ -1,36 +1,41 @@
-# DDR-style game — three look options (A / B / C)
+# Gameplay + Chart Editor Look Options — A, B, C
 
-Mockups for the two main screens: **gameplay** (4 lanes, arrows scroll *up*
-toward receptors at the top, judgements, combo, life, score, dancer) and
-**chart editor** (waveform timeline, beat/measure grid, snap, BPM/offset,
-play/pause/scrub, tap + hold placement, record mode, test play, audio import).
-The dancer is a grey low-poly placeholder silhouette in every option — the
-real UE5 model is out of scope.
+Three visual directions for a Dance Dance Revolution-style rhythm game
+(4 lanes: Left / Down / Up / Right, arrows scrolling up to receptors at the
+top). The grey figure behind/beside the lanes is a placeholder silhouette
+standing in for the PS2-era low-poly dancer, which is out of scope here.
 
-## Files
+Deliverables: for each option a 1920x1080 gameplay screen, a 1280x720
+gameplay screen, a 1920x1080 chart-editor screen, and a 512x320 arrow /
+receptor sheet (top row: arrows, bottom row: receptors, one 128x128 cell
+per sprite, labels in a band below the cells). `options_ABC.png` shows the
+three 1080 gameplay screens side by side, labelled A, B, C.
 
-| File | What |
-|---|---|
-| `A_gameplay_1080.png`, `B_gameplay_1080.png`, `C_gameplay_1080.png` | Gameplay, 1920×1080 |
-| `A_gameplay_720.png`, `B_gameplay_720.png`, `C_gameplay_720.png` | Gameplay re-rendered at 1280×720 (same layout, scaled — not a downscale) |
-| `A_editor_1080.png`, `B_editor_1080.png`, `C_editor_1080.png` | Chart editor, 1920×1080 |
-| `A_arrows.png`, `B_arrows.png`, `C_arrows.png` | Arrow / receptor art, 512×256 sheet: 4 filled arrows (top row) + 4 receptors (bottom row), **each sprite in its own 128×128 px cell**, labelled Left / Down / Up / Right |
-| `options_ABC.png` | The three 1080p gameplay screens side by side, labelled A / B / C (3840×800) |
-| `notes.md` | This file |
+## Intent (one line each)
 
-Controls shown on every screen: lanes **Left / Down / Up / Right** =
-arrow keys **← ↓ ↑ →** or **WASD** (A = Left, S = Down, W = Up, D = Right).
-Editor audio import accepts **MP3, OGG, WAV, FLAC**; snap options
-**1/4, 1/8, 1/12, 1/16** (1/8 selected in the mockups).
+- **A — Arcade 2003:** loud chrome/neon PS2-era arcade — vertical-gradient
+  arrows with a white chrome outline, starburst judgement text, bevelled
+  arcade buttons. Lanes sit right of centre with the dancer on the left.
+- **B — Clean modern:** flat minimal UI on a dark background with thin
+  lines and flat lane-coloured arrows; the low-poly dancer is the contrast.
+  Lanes are centred and the dancer stands beside them on the right.
+- **C — Y2K memory card:** PS2 system-menu inspired — translucent blue
+  panels, real pixel fonts (Press Start 2P / VT323), CRT scanlines.
+  Lanes sit on the left, the dancer is centre, and the editor uses a
+  memory-card menu strip with block cards.
 
-## Intent — one line each
+## Layout differences (not just colour)
 
-- **A — Arcade 2003:** loud PS2-era arcade chrome and neon, gradient arrows
-  and a starburst judgement, built to shout from across the room.
-- **B — Clean modern:** flat, minimal, dark UI with thin lines and one accent,
-  so the low-poly dancer becomes the visual contrast instead of the chrome.
-- **C — Y2K memory card:** PS2 system-menu nostalgia — translucent blue
-  panels, chunky pixel type, blocky arrows and a CRT scanline overlay.
+- **Gameplay:** A lanes x≈1150–1650, dancer left, judgement starburst
+  top-left; B lanes centred x≈660–1160, dancer right, flat judgement
+  panel left; C lanes x≈380–880, dancer centre, translucent panels right,
+  pixel-font header strip.
+- **Editors:** A keeps horizontal lane rows with bevelled arcade buttons
+  and a waveform card above the rows; B is a vertical scrolling 4-lane
+  timeline (matching gameplay) with the waveform running down the left
+  side and tool cards on the right; C is memory-card style — a left menu
+  strip (CHART / AUDIO / TOOLS / HELP) with block cards for transport,
+  waveform, lanes, import, tools and help.
 
 ## Palettes
 
@@ -38,55 +43,63 @@ Editor audio import accepts **MP3, OGG, WAV, FLAC**; snap options
 
 | Role | Hex |
 |---|---|
-| Background deep purple / black | `#2B0A4A`, `#12082E`, `#05020F` |
-| Chrome bar | `#F5F7FA`, `#9AA3B2`, `#E8ECF2`, `#5A6472` |
-| Neon pink / cyan / yellow | `#FF4081`, `#00E5FF`, `#FFEA00` |
-| Lane arrows L / D / U / R | `#00E676`, `#FF4081`, `#FFEA00`, `#40C4FF` |
-| Text on dark | `#FFFFFF`, `#E9D5FF`, `#D1D5DB` |
+| Background gradient | `#28084A` → `#080812` |
+| Neon cyan | `#00E5FF` |
+| Neon pink | `#FF4081` / `#FF00C8` |
+| Starburst yellow | `#FFD600` |
+| Lane Left / Down / Up / Right | `#00E676` / `#FF4081` / `#FFEA00` / `#40C4FF` |
+| Panel | `#0C101C` on `#00E5FF` outline |
 
 ### B — Clean modern
 
 | Role | Hex |
 |---|---|
-| Background / panel | `#12141A`, `#1B1F27`, `#171B22` |
-| Hairlines / muted text | `#2A2F3A`, `#9CA3AF` |
-| Accent (single) | `#2DD4BF` |
-| Lane arrows L / D / U / R | `#34D399`, `#F472B6`, `#FBBF24`, `#38BDF8` |
-| Text | `#F4F4F5`, `#E5E7EB`, `#D1D5DB` |
+| Background | `#12141A` |
+| Panel | `#1A1D24`, outline `#2A2F3A` |
+| Accent teal | `#2DD4BF` |
+| Lane Left / Down / Up / Right | `#34D399` / `#F472B6` / `#FBBF24` / `#38BDF8` |
+| Text grey | `#A0AAB9` |
 
 ### C — Y2K memory card
 
 | Role | Hex |
 |---|---|
-| Background blue gradient | `#0A2463`, `#123B8F`, `#071A4A` |
-| Translucent panels / borders | `#0F377F` (panel fill, shown semi-transparent), `#8CB2FF` / `#7FB2FF` (borders), `#A8D4FF` (secondary text) |
-| Highlight yellow | `#FFE97A` / `#FDE047` |
-| Lane arrows L / D / U / R | `#4ADE80`, `#F472B6`, `#FDE047`, `#60A5FA` |
-| Text | `#FFFFFF` |
+| Background gradient | `#0A1F4D` → `#06102E` |
+| Translucent panel | `#1E3C8C` (drawn solid over the gradient), outline `#7FB2FF` |
+| Accent | `#60A5FA` |
+| Lane Left / Down / Up / Right | `#4ADE80` / `#F472B6` / `#FDE047` / `#60A5FA` |
+| Highlight | `#FFEA00` |
 
-Dancer placeholder (all options): greys `#C9CED3`, `#B8BEC4`, `#9AA0A6`,
-`#8A9097`, `#7D838A`, `#6B7178`, `#4A4F55`, outline `#33383E`.
+Lane colours are the same order in every option: Left, Down, Up, Right.
 
 ## Fonts (free / open licensed only)
 
-Rendering used only locally available free fonts, all open-licensed:
+- **DejaVu Sans / DejaVu Sans Bold** — SIL Open Font License (OFL).
+  Headings, body and numbers in A and B.
+- **DejaVu Sans Mono Bold** — OFL. Time readouts (`1:23.45 / 3:42.00`).
+- **Press Start 2P** — OFL. Pixel display font for C (headers, buttons,
+  lane names, judgement). Used at 10–16 px so text fits its panels.
+- **VT323** — OFL. Pixel body/number font for C (values, times, counts).
 
-- **DejaVu Sans / DejaVu Sans Mono** (Bitstream Vera-derived, OFL / BSD) —
-  A and B headings, body and numeric text.
-- **C pixel type** is DejaVu Sans rendered at quarter size and upscaled
-  with nearest-neighbour, giving a chunky pixel-font look without
-  bundling a separate font file; arrows are likewise block-pixelated.
+No proprietary fonts are used. Press Start 2P and VT323 are the real OFL
+typefaces (not a simulated pixel font).
 
-Recommended free equivalents for the UE5 build (all OFL, Google Fonts):
+## Shared content in every mockup
 
-- A: **Orbitron** (display) + **Inter** (UI).
-- B: **Inter** throughout (weight contrast instead of decoration).
-- C: **Press Start 2P** (pixel display) + **VT323** or **Space Mono** (pixel / mono UI).
+- Gameplay: all six judgements (Marvelous / Perfect / Great / Good / Boo /
+  Miss), combo, life gauge (82%), score, song info (`NEON DRIVE — KIRA
+  VOLT`, HARD ★8, 128 BPM), tap notes plus one hold note per lane set
+  (single head on the hold body), arrow/WASD key hints, "scroll up to
+  receptors".
+- Editors: waveform, beat/measure grid, snap selector `1/4 1/8 1/12 1/16`
+  (1/8 selected), BPM (128) and offset (+0.120s) fields, play / pause /
+  scrub, tap and hold notes per lane, record mode (lane keys while the
+  song plays), Test Play, and import of `MP3 OGG WAV FLAC`.
 
-## How they were made
+## Verification
 
-Vector-drawn with Python + Pillow (no game code, no external assets);
-each option is a separate layout/styling pass, not a recolour — A uses
-gradients, glow, chrome and starbursts, B uses flat fills and hairlines,
-C uses translucent panels, pixel type and scanlines. The 720p gameplay
-files are generated from the same layout code at 1280×720.
+Every render goes through a text-bbox check: each text's
+`ImageDraw.textbbox` must sit inside its panel and must not overlap any
+other text box, or the render fails. All 12 screens passed this check
+(1080 and 720 gameplay, editors, arrow sheets), and all PNG dimensions
+were verified programmatically.
